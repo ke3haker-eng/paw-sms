@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
 data class HealthResponse(
     val ok: Boolean = true,
     val app: String = "PAW-SMS",
-    val version: String = "1.1.0",
+    val version: String = "1.1.1",
     val deviceName: String,
     val paired: Boolean,
     val bridgeUrl: String
