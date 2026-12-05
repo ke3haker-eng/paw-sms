@@ -395,13 +395,13 @@ private fun CampaignsTab(
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text(if (isArabic) "اسم الحملة" else "Campaign Name") },
+                        label = { Text(if (isArabic) "اسم الحملة (للحفظ فقط - لا يُرسل)" else "Campaign Title (internal only)") },
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = body,
                         onValueChange = { body = it },
-                        label = { Text(if (isArabic) "نص الرسالة ({name})" else "Message ({name})") },
+                        label = { Text(if (isArabic) "نص رسالة SMS (الذي سيصل للمستلم)" else "SMS Message Body (sent to recipient)") },
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth()
                     )

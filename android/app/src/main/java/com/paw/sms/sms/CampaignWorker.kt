@@ -43,7 +43,7 @@ class CampaignWorker @AssistedInject constructor(
             return Result.success()
         }
 
-        setForeground(createForegroundInfo(campaign.name, 0, campaign.totalRecipients))
+        trySetForeground(campaign.name, 0, campaign.totalRecipients)
 
         // Safety: mark any prior SENDING recipients from an interrupted run as UNKNOWN
         campaignRepository.markInterruptedSendingAsUnknown(campaignId)
@@ -73,7 +73,7 @@ class CampaignWorker @AssistedInject constructor(
                     "SEND_SMS permission is missing"
                 )
                 bridgeEventBus.emitCampaignUpdate(campaignId, null)
-                return Result.failure()
+                return Result.success()
             }
 
             if (!simManagerHelper.isSubscriptionActive(current.simSubscriptionId)) {
@@ -134,7 +134,7 @@ class CampaignWorker @AssistedInject constructor(
                 val updated = campaignRepository.getCampaign(campaignId)
                 if (updated != null) {
                     val processed = updated.totalRecipients - updated.pendingCount
-                    setForeground(createForegroundInfo(updated.name, processed, updated.totalRecipients))
+                    trySetForeground(updated.name, processed, updated.totalRecipients)
                 }
                 bridgeEventBus.emitCampaignUpdate(campaignId, recipient.id)
 
@@ -145,6 +145,14 @@ class CampaignWorker @AssistedInject constructor(
         campaignRepository.finalizeCampaignIfComplete(campaignId)
         bridgeEventBus.emitCampaignUpdate(campaignId, null)
         return Result.success()
+    }
+
+    private suspend fun trySetForeground(name: String, processed: Int, total: Int) {
+        try {
+            setForeground(createForegroundInfo(name, processed, total))
+        } catch (_: Exception) {
+            // Do not crash worker if Android 14/15 blocks foreground promotion
+        }
     }
 
     private fun createForegroundInfo(name: String, processed: Int, total: Int): ForegroundInfo {

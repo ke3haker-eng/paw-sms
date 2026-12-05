@@ -59,9 +59,10 @@ class SimManagerHelper @Inject constructor(
     }
 
     fun isSubscriptionActive(subscriptionId: Int): Boolean {
+        if (subscriptionId <= 0) return true
+        if (!hasPhoneStatePermission()) return true
         val sims = getActiveSims()
-        if (sims.isEmpty()) return false
-        return if (subscriptionId <= 0) true else sims.any { it.subscriptionId == subscriptionId }
+        return sims.any { it.subscriptionId == subscriptionId }
     }
 
     fun resolveSmsManager(subscriptionId: Int): SmsManager? {

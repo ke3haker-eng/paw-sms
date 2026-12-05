@@ -72,7 +72,7 @@ class CampaignController @Inject constructor(
             .build()
         workManager.enqueueUniqueWork(
             workName(campaignId),
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.REPLACE,
             request
         )
     }

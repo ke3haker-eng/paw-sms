@@ -58,6 +58,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Required on Android 14+ (API 34/35) for WorkManager ForegroundInfo with dataSync -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
         <!-- WorkManager custom configuration via HiltWorkerFactory -->
         <provider
             android:name="androidx.startup.InitializationProvider"
