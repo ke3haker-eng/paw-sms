@@ -1,0 +1,74 @@
+name: Auto Unpack ZIP & Build PAW APK
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'paw-sms-system.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unpack-and-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract paw-sms-system.zip
+        run: |
+          if [ -f "paw-sms-system.zip" ]; then
+            unzip -o paw-sms-system.zip -x ".github/workflows/*"
+          else
+            echo "paw-sms-system.zip not found"
+            exit 1
+          fi
+
+      - name: Commit extracted project files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: unpack paw-sms-system.zip"
+            git push
+          else
+            echo "No changes to commit"
+          fi
+
+  web-tests:
+    needs: unpack-and-sync
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run Web Unit Tests
+        run: npm test
+
+  android-build-apk:
+    needs: unpack-and-sync
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run Android Unit Tests
+        run: gradle testDebugUnitTest
+      - name: Build Debug APK
+        run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paw-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
