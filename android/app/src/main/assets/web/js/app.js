@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { pawDb } from './storage/db.js';
-import { normalizePhone, deduplicateRecipients } from './utils/phone.js';
+import { normalizePhone, deduplicateRecipients, getRecipientGroups } from './utils/phone.js';
 import { parseCsv, parseTxtOrBulk, toCsvExport } from './utils/csv.js';
 import { analyzeSmsSegments, personalizeMessage } from './utils/sms.js';
 import { bridgeClient, buildTransferBundle, isMixedContentBlocked } from './bridge/client.js';
@@ -134,7 +134,7 @@ function downloadFile(filename, content, mime = 'text/plain;charset=utf-8') {
 function getFilteredRecipients() {
   const q = state.searchQuery.trim().toLowerCase();
   return state.recipients.filter((r) => {
-    const groupOk = state.groupFilter === 'ALL' || r.groupName === state.groupFilter;
+    const groupOk = state.groupFilter === 'ALL' || getRecipientGroups(r).includes(state.groupFilter);
     const queryOk =
       !q ||
       (r.name || '').toLowerCase().includes(q) ||
@@ -168,7 +168,7 @@ function renderOverview() {
 }
 
 function renderRecipients() {
-  const groups = ['ALL', ...new Set(state.recipients.map((r) => r.groupName || 'Default'))];
+  const groups = ['ALL', ...new Set(state.recipients.flatMap((r) => getRecipientGroups(r)))];
   const filtered = getFilteredRecipients();
 
   return `
@@ -230,7 +230,7 @@ function renderRecipients() {
               <tr>
                 <td>${escapeHtml(r.name || '—')}</td>
                 <td dir="ltr">${escapeHtml(r.normalizedPhone || r.rawPhone)}</td>
-                <td>${escapeHtml(r.groupName || 'Default')}</td>
+                <td>${escapeHtml(getRecipientGroups(r).join(' • '))}</td>
                 <td>${
                   r.isValid
                     ? `<span class="badge badge-ok">${t(state.lang, 'valid')}</span>`
@@ -248,9 +248,9 @@ function renderRecipients() {
 }
 
 function renderComposer() {
-  const groups = ['ALL', ...new Set(state.recipients.map((r) => r.groupName || 'Default'))];
+  const groups = ['ALL', ...new Set(state.recipients.flatMap((r) => getRecipientGroups(r)))];
   const targetRecipients = state.recipients.filter(
-    (r) => r.isValid && (state.composer.group === 'ALL' || r.groupName === state.composer.group)
+    (r) => r.isValid && (state.composer.group === 'ALL' || getRecipientGroups(r).includes(state.composer.group))
   );
   const sample = targetRecipients[0] || {
     name: state.lang === 'ar' ? 'أحمد' : 'Ahmad',
@@ -502,9 +502,21 @@ function bindViewEvents() {
   document.getElementById('btn-add-rec')?.addEventListener('click', async () => {
     const name = document.getElementById('rec-name').value.trim();
     const rawPhone = document.getElementById('rec-phone').value.trim();
-    const groupName = document.getElementById('rec-group').value.trim() || 'Default';
+    const rawGroup = document.getElementById('rec-group').value.trim() || 'Default';
+    const parsedGroups = rawGroup.split(/[,;|]/).map((g) => g.trim()).filter(Boolean);
+    const groups = parsedGroups.length ? [...new Set(parsedGroups)] : ['Default'];
     if (!rawPhone) return;
     const norm = normalizePhone(rawPhone, state.region);
+    const existing = state.recipients.find((x) => (x.normalizedPhone || x.rawPhone) === (norm.normalized || rawPhone));
+    if (existing) {
+      existing.groups = [...new Set([...getRecipientGroups(existing), ...groups])];
+      existing.groupName = existing.groups[0];
+      if (name) existing.name = name;
+      await pawDb.put('recipients', existing);
+      render();
+      showToast('Merged groups into existing recipient');
+      return;
+    }
     const rec = {
       id: uuid(),
       name,
@@ -512,14 +524,11 @@ function bindViewEvents() {
       normalizedPhone: norm.normalized,
       isValid: norm.isValid,
       validationWarning: norm.warning,
-      groupName,
+      groupName: groups[0],
+      groups,
       customFields: {}
     };
-    const { unique, duplicates } = deduplicateRecipients([...state.recipients, rec]);
-    if (duplicates > 0) {
-      showToast(t(state.lang, 'duplicateSkipped'));
-      return;
-    }
+    const { unique } = deduplicateRecipients([...state.recipients, rec]);
     await pawDb.put('recipients', rec);
     state.recipients = unique;
     render();
@@ -639,7 +648,7 @@ function bindViewEvents() {
     if (!ok) return;
 
     const target = state.recipients.filter(
-      (r) => r.isValid && (state.composer.group === 'ALL' || r.groupName === state.composer.group)
+      (r) => r.isValid && (state.composer.group === 'ALL' || getRecipientGroups(r).includes(state.composer.group))
     );
     const payload = {
       clientRequestId: uuid(),
@@ -651,7 +660,8 @@ function bindViewEvents() {
       recipients: target.map((r) => ({
         name: r.name,
         phone: r.normalizedPhone || r.rawPhone,
-        group: r.groupName || 'Default',
+        group: getRecipientGroups(r)[0] || 'Default',
+        groups: getRecipientGroups(r),
         customFields: r.customFields || {}
       }))
     };
@@ -669,7 +679,7 @@ function bindViewEvents() {
 
   document.getElementById('btn-export-bundle')?.addEventListener('click', () => {
     const target = state.recipients.filter(
-      (r) => r.isValid && (state.composer.group === 'ALL' || r.groupName === state.composer.group)
+      (r) => r.isValid && (state.composer.group === 'ALL' || getRecipientGroups(r).includes(state.composer.group))
     );
     const bundle = buildTransferBundle({
       clientRequestId: uuid(),

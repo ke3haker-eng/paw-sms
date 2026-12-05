@@ -118,6 +118,7 @@ data class RecipientEntity(
     val isValid: Boolean,
     val validationWarning: String?,
     val groupName: String,
+    val groups: List<String> = emptyList(),
     val customFields: Map<String, String>,
     val status: RecipientStatus,
     val renderedMessage: String,
@@ -140,6 +141,7 @@ data class RecipientEntity(
         isValid = isValid,
         validationWarning = validationWarning,
         groupName = groupName,
+        groups = if (groups.isNotEmpty()) groups else listOf(groupName.ifBlank { "Default" }),
         customFields = customFields,
         status = status,
         renderedMessage = renderedMessage,
@@ -155,30 +157,40 @@ data class RecipientEntity(
     )
 
     companion object {
-        fun fromDomain(r: Recipient) = RecipientEntity(
-            id = r.id,
-            campaignId = r.campaignId,
-            name = r.name,
-            rawPhone = r.rawPhone,
-            normalizedPhone = r.normalizedPhone,
-            isValid = r.isValid,
-            validationWarning = r.validationWarning,
-            groupName = r.groupName,
-            customFields = r.customFields,
-            status = r.status,
-            renderedMessage = r.renderedMessage,
-            partCount = r.partCount,
-            partsSent = r.partsSent,
-            partsDelivered = r.partsDelivered,
-            errorCode = r.errorCode,
-            errorMessage = r.errorMessage,
-            retryCount = r.retryCount,
-            sentAt = r.sentAt,
-            deliveredAt = r.deliveredAt,
-            updatedAt = r.updatedAt
-        )
+        fun fromDomain(r: Recipient): RecipientEntity {
+            val effGroups = r.effectiveGroups()
+            return RecipientEntity(
+                id = r.id,
+                campaignId = r.campaignId,
+                name = r.name,
+                rawPhone = r.rawPhone,
+                normalizedPhone = r.normalizedPhone,
+                isValid = r.isValid,
+                validationWarning = r.validationWarning,
+                groupName = effGroups.firstOrNull() ?: "Default",
+                groups = effGroups,
+                customFields = r.customFields,
+                status = r.status,
+                renderedMessage = r.renderedMessage,
+                partCount = r.partCount,
+                partsSent = r.partsSent,
+                partsDelivered = r.partsDelivered,
+                errorCode = r.errorCode,
+                errorMessage = r.errorMessage,
+                retryCount = r.retryCount,
+                sentAt = r.sentAt,
+                deliveredAt = r.deliveredAt,
+                updatedAt = r.updatedAt
+            )
+        }
     }
 }
+
+@Entity(tableName = "groups")
+data class GroupEntity(
+    @PrimaryKey val name: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
 
 @Entity(
     tableName = "message_parts",

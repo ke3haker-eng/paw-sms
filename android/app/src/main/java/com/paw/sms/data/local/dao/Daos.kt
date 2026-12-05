@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Update
 import com.paw.sms.data.local.entity.CampaignEntity
 import com.paw.sms.data.local.entity.DeliveryLogEntity
+import com.paw.sms.data.local.entity.GroupEntity
 import com.paw.sms.data.local.entity.MessagePartEntity
 import com.paw.sms.data.local.entity.RecipientEntity
 import com.paw.sms.data.local.entity.TemplateEntity
@@ -58,6 +59,12 @@ interface RecipientDao {
     @Query("SELECT * FROM recipients WHERE campaignId IS NULL ORDER BY updatedAt DESC")
     fun observeAddressBook(): Flow<List<RecipientEntity>>
 
+    @Query("SELECT * FROM recipients WHERE campaignId IS NULL")
+    suspend fun getAllAddressBook(): List<RecipientEntity>
+
+    @Query("SELECT * FROM recipients WHERE campaignId IS NULL AND normalizedPhone = :normalizedPhone LIMIT 1")
+    suspend fun getAddressBookByPhone(normalizedPhone: String): RecipientEntity?
+
     @Query("SELECT * FROM recipients WHERE campaignId = :campaignId ORDER BY id ASC")
     fun observeForCampaign(campaignId: String): Flow<List<RecipientEntity>>
 
@@ -107,6 +114,18 @@ interface RecipientDao {
 
     @Query("DELETE FROM recipients WHERE campaignId IS NULL AND normalizedPhone = :normalizedPhone")
     suspend fun deleteAddressBookByPhone(normalizedPhone: String)
+}
+
+@Dao
+interface GroupDao {
+    @Query("SELECT * FROM groups ORDER BY name ASC")
+    fun observeAll(): Flow<List<GroupEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(group: GroupEntity)
+
+    @Query("DELETE FROM groups WHERE name = :name")
+    suspend fun deleteByName(name: String)
 }
 
 @Dao

@@ -8,11 +8,13 @@ import com.paw.sms.bridge.LocalBridgeServer
 import com.paw.sms.bridge.NetworkAddressHelper
 import com.paw.sms.data.repository.CampaignRepository
 import com.paw.sms.data.repository.RecipientRepository
+import com.paw.sms.data.repository.TemplateRepository
 import com.paw.sms.data.security.TokenStorage
 import com.paw.sms.domain.model.Campaign
 import com.paw.sms.domain.model.CampaignTransferBundle
 import com.paw.sms.domain.model.Recipient
 import com.paw.sms.domain.model.SimInfo
+import com.paw.sms.domain.model.Template
 import com.paw.sms.domain.model.TransferRecipient
 import com.paw.sms.domain.util.CsvParser
 import com.paw.sms.sms.CampaignController
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -49,6 +52,7 @@ class MainViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val campaignRepository: CampaignRepository,
     private val recipientRepository: RecipientRepository,
+    private val templateRepository: TemplateRepository,
     private val campaignController: CampaignController,
     private val simManagerHelper: SimManagerHelper,
     private val localBridgeServer: LocalBridgeServer,
@@ -62,6 +66,17 @@ class MainViewModel @Inject constructor(
 
     val addressBook: StateFlow<List<Recipient>> = recipientRepository.observeAddressBook()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val templates: StateFlow<List<Template>> = templateRepository.observeTemplates()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val groups: StateFlow<List<String>> = combine(
+        recipientRepository.observeGroups(),
+        addressBook
+    ) { savedGroups, recs ->
+        val recGroups = recs.flatMap { it.effectiveGroups() }
+        (listOf("Default") + savedGroups + recGroups).distinct().sorted()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), listOf("Default"))
 
     private val _uiState = MutableStateFlow(BridgeUiState())
     val uiState: StateFlow<BridgeUiState> = _uiState.asStateFlow()
@@ -127,10 +142,35 @@ class MainViewModel @Inject constructor(
         refreshStatus()
     }
 
-    fun addRecipient(name: String, phone: String, group: String) {
+    fun addRecipient(
+        name: String,
+        phone: String,
+        groups: List<String>,
+        customFields: Map<String, String> = emptyMap()
+    ) {
         viewModelScope.launch {
-            recipientRepository.addRecipient(name, phone, group, emptyMap(), tokenStorage.getDefaultRegion())
-            _uiState.update { it.copy(statusMessage = "Recipient saved") }
+            val (_, isNew) = recipientRepository.addRecipient(
+                name = name,
+                rawPhone = phone,
+                groups = groups,
+                customFields = customFields,
+                defaultRegion = tokenStorage.getDefaultRegion()
+            )
+            _uiState.update {
+                it.copy(statusMessage = if (isNew) "Recipient saved" else "Updated existing number & merged groups")
+            }
+        }
+    }
+
+    fun updateRecipient(
+        id: String,
+        name: String,
+        groups: List<String>,
+        customFields: Map<String, String>
+    ) {
+        viewModelScope.launch {
+            recipientRepository.updateRecipient(id, name, groups, customFields)
+            _uiState.update { it.copy(statusMessage = "Recipient updated") }
         }
     }
 
@@ -140,11 +180,47 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun createGroup(name: String) {
+        viewModelScope.launch {
+            recipientRepository.createGroup(name)
+            _uiState.update { it.copy(statusMessage = "Group '$name' created") }
+        }
+    }
+
+    fun deleteGroup(name: String) {
+        viewModelScope.launch {
+            recipientRepository.deleteGroup(name)
+            _uiState.update { it.copy(statusMessage = "Group '$name' deleted (contacts kept)") }
+        }
+    }
+
+    fun assignRecipientsToGroup(recipientIds: Set<String>, groupName: String, add: Boolean) {
+        viewModelScope.launch {
+            recipientRepository.assignRecipientsToGroup(recipientIds, groupName, add)
+            _uiState.update {
+                it.copy(statusMessage = if (add) "Added ${recipientIds.size} to $groupName" else "Removed from $groupName")
+            }
+        }
+    }
+
+    fun saveTemplate(name: String, body: String) {
+        viewModelScope.launch {
+            templateRepository.saveTemplate(name, body)
+            _uiState.update { it.copy(statusMessage = "Template saved") }
+        }
+    }
+
+    fun deleteTemplate(id: String) {
+        viewModelScope.launch {
+            templateRepository.deleteTemplate(id)
+        }
+    }
+
     fun importCsvOrTxt(content: String, isCsv: Boolean) {
         viewModelScope.launch {
             val rows = if (isCsv) CsvParser.parseCsv(content) else CsvParser.parseTxtOrBulk(content)
             val count = recipientRepository.importParsedRows(rows, tokenStorage.getDefaultRegion())
-            _uiState.update { it.copy(statusMessage = "Imported $count recipients") }
+            _uiState.update { it.copy(statusMessage = "Imported/merged $count recipients") }
         }
     }
 
@@ -179,7 +255,13 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun createQuickCampaign(name: String, message: String, recipients: List<Recipient>) {
+    fun createQuickCampaign(
+        name: String,
+        message: String,
+        recipients: List<Recipient>,
+        batchSize: Int = 10,
+        delayMs: Long = 2000L
+    ) {
         viewModelScope.launch {
             val sims = simManagerHelper.getActiveSims()
             val selectedSim = sims.firstOrNull { it.subscriptionId == _uiState.value.selectedSimId } ?: sims.firstOrNull()
@@ -188,18 +270,38 @@ class MainViewModel @Inject constructor(
                 name = name,
                 messageTemplate = message,
                 recipients = recipients.map {
-                    TransferRecipient(it.name, it.normalizedPhone.ifBlank { it.rawPhone }, it.groupName, it.customFields)
+                    TransferRecipient(
+                        name = it.name,
+                        phone = it.normalizedPhone.ifBlank { it.rawPhone },
+                        group = it.effectiveGroups().firstOrNull() ?: "Default",
+                        groups = it.effectiveGroups(),
+                        customFields = it.customFields
+                    )
                 },
                 simSubscriptionId = selectedSim?.subscriptionId ?: -1,
                 simDisplayName = selectedSim?.displayName ?: "Default SIM",
-                batchSize = 10,
-                delayMs = 2000L,
+                batchSize = batchSize,
+                delayMs = delayMs,
                 defaultRegion = tokenStorage.getDefaultRegion(),
                 sourceOrigin = "android",
                 confirmedByUser = false
             )
             _uiState.update { it.copy(statusMessage = "Created '${campaign.name}'. Confirm to start sending.") }
         }
+    }
+
+    suspend fun getCampaignRecipients(campaignId: String): List<Recipient> =
+        campaignRepository.getCampaignRecipients(campaignId)
+
+    suspend fun buildCampaignCsvReport(campaignId: String): String {
+        val recs = campaignRepository.getCampaignRecipients(campaignId)
+        val sb = StringBuilder("\uFEFFName,Phone,Status,PartsSent,PartsDelivered,Error\n")
+        for (r in recs) {
+            val safeName = "\"${r.name.replace("\"", "\"\"")}\""
+            val safeErr = "\"${(r.errorMessage ?: "").replace("\"", "\"\"")}\""
+            sb.append("$safeName,${r.normalizedPhone},${r.status},${r.partsSent}/${r.partCount},${r.partsDelivered}/${r.partCount},$safeErr\n")
+        }
+        return sb.toString()
     }
 
     fun confirmAndStartCampaign(campaignId: String) {

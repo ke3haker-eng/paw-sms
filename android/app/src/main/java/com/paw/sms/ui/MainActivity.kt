@@ -1,6 +1,7 @@
 package com.paw.sms.ui
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.provider.ContactsContract
@@ -11,7 +12,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,19 +20,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -44,6 +49,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,6 +61,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,8 +75,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.paw.sms.domain.model.Campaign
 import com.paw.sms.domain.model.CampaignStatus
 import com.paw.sms.domain.model.Recipient
+import com.paw.sms.domain.model.Template
+import com.paw.sms.domain.util.MessagePersonalizer
+import com.paw.sms.domain.util.SmsSegmentCalculator
 import com.paw.sms.ui.theme.PawTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -105,12 +116,15 @@ fun PawMainScreen(
 ) {
     val campaigns by viewModel.campaigns.collectAsStateWithLifecycle()
     val recipients by viewModel.addressBook.collectAsStateWithLifecycle()
+    val groups by viewModel.groups.collectAsStateWithLifecycle()
+    val templates by viewModel.templates.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    var currentGroupInput by remember { mutableStateOf("Default") }
+    var activeContactGroup by remember { mutableStateOf("Default") }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -164,7 +178,9 @@ fun PawMainScreen(
                             if (pc.moveToFirst()) {
                                 val numIdx = pc.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
                                 val num = if (numIdx >= 0) pc.getString(numIdx).orEmpty() else ""
-                                if (num.isNotBlank()) viewModel.addRecipient(name, num, currentGroupInput.ifBlank { "Default" })
+                                if (num.isNotBlank()) {
+                                    viewModel.addRecipient(name, num, listOf(activeContactGroup.ifBlank { "Default" }))
+                                }
                             }
                         }
                     }
@@ -236,21 +252,43 @@ fun PawMainScreen(
                     isArabic = isArabic,
                     campaigns = campaigns,
                     recipients = recipients,
+                    groups = groups,
+                    templates = templates,
                     onImportBundle = { bundlePicker.launch(arrayOf("application/json", "*/*")) },
-                    onCreateQuick = { name, msg, target -> viewModel.createQuickCampaign(name, msg, target) },
+                    onCreateQuick = { name, msg, target, batch, delay ->
+                        viewModel.createQuickCampaign(name, msg, target, batch, delay)
+                    },
+                    onSaveTemplate = { name, body -> viewModel.saveTemplate(name, body) },
                     onConfirm = { viewModel.confirmAndStartCampaign(it) },
                     onPause = { viewModel.pauseCampaign(it) },
                     onResume = { viewModel.resumeCampaign(it) },
                     onCancel = { viewModel.cancelCampaign(it) },
-                    onRetry = { viewModel.retryFailed(it) }
+                    onRetry = { viewModel.retryFailed(it) },
+                    onLoadCampaignRecipients = { id -> viewModel.getCampaignRecipients(id) },
+                    onShareCsvReport = { campaign ->
+                        scope.launch {
+                            val csv = viewModel.buildCampaignCsvReport(campaign.id)
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/csv"
+                                putExtra(Intent.EXTRA_SUBJECT, "PAW Report: ${campaign.name}")
+                                putExtra(Intent.EXTRA_TEXT, csv)
+                            }
+                            context.startActivity(Intent.createChooser(sendIntent, "Export Report"))
+                        }
+                    }
                 )
                 1 -> RecipientsTab(
                     isArabic = isArabic,
                     recipients = recipients,
-                    group = currentGroupInput,
-                    onGroupChange = { currentGroupInput = it },
-                    onAdd = { n, p, g -> viewModel.addRecipient(n, p, g) },
+                    groups = groups,
+                    activeGroup = activeContactGroup,
+                    onActiveGroupChange = { activeContactGroup = it },
+                    onAdd = { n, p, gList, custom -> viewModel.addRecipient(n, p, gList, custom) },
+                    onUpdate = { id, n, gList, custom -> viewModel.updateRecipient(id, n, gList, custom) },
                     onDelete = { viewModel.deleteRecipient(it) },
+                    onCreateGroup = { viewModel.createGroup(it) },
+                    onDeleteGroup = { viewModel.deleteGroup(it) },
+                    onAssignToGroup = { ids, grp, add -> viewModel.assignRecipientsToGroup(ids, grp, add) },
                     onPickContact = { contactPicker.launch(null) },
                     onImportFile = { csvPicker.launch(arrayOf("text/*", "text/csv", "*/*")) }
                 )
@@ -291,16 +329,28 @@ private fun CampaignsTab(
     isArabic: Boolean,
     campaigns: List<Campaign>,
     recipients: List<Recipient>,
+    groups: List<String>,
+    templates: List<Template>,
     onImportBundle: () -> Unit,
-    onCreateQuick: (String, String, List<Recipient>) -> Unit,
+    onCreateQuick: (String, String, List<Recipient>, Int, Long) -> Unit,
+    onSaveTemplate: (String, String) -> Unit,
     onConfirm: (String) -> Unit,
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
     onCancel: (String) -> Unit,
-    onRetry: (String) -> Unit
+    onRetry: (String) -> Unit,
+    onLoadCampaignRecipients: suspend (String) -> List<Recipient>,
+    onShareCsvReport: (Campaign) -> Unit
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var confirmTarget by remember { mutableStateOf<Campaign?>(null) }
+    var detailTarget by remember { mutableStateOf<Campaign?>(null) }
+    var detailRecipients by remember { mutableStateOf<List<Recipient>>(emptyList()) }
+
+    LaunchedEffect(detailTarget) {
+        val c = detailTarget
+        detailRecipients = if (c != null) onLoadCampaignRecipients(c.id) else emptyList()
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -321,8 +371,8 @@ private fun CampaignsTab(
 
     if (campaigns.isEmpty()) {
         Text(
-            if (isArabic) "لا توجد حملات بعد. أنشئ حملة من لوحة الويب أو من هنا."
-            else "No campaigns yet. Create one from the web dashboard or here.",
+            if (isArabic) "لا توجد حملات بعد. أنشئ حملة لمجموعة أو من لوحة الويب."
+            else "No campaigns yet. Create a group campaign or send from the web dashboard.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -341,7 +391,7 @@ private fun CampaignsTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(c.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                            Text(c.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                             Text(c.status.name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         }
                         Spacer(Modifier.height(6.dp))
@@ -358,7 +408,10 @@ private fun CampaignsTab(
                             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
                         Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             if (c.status == CampaignStatus.READY || c.status == CampaignStatus.DRAFT) {
                                 Button(onClick = { confirmTarget = c }) {
                                     Text(if (isArabic) "تأكيد وإرسال" else "Confirm & Send")
@@ -384,6 +437,12 @@ private fun CampaignsTab(
                                     Text(if (isArabic) "إعادة الفاشل" else "Retry Failed")
                                 }
                             }
+                            OutlinedButton(onClick = { detailTarget = c }) {
+                                Text(if (isArabic) "التفاصيل" else "Details")
+                            }
+                            IconButton(onClick = { onShareCsvReport(c) }) {
+                                Icon(Icons.Default.Share, contentDescription = "Share CSV")
+                            }
                         }
                     }
                 }
@@ -394,21 +453,36 @@ private fun CampaignsTab(
     if (showCreateDialog) {
         var name by remember { mutableStateOf("") }
         var body by remember { mutableStateOf("") }
-        val groups = remember(recipients) {
-            listOf("ALL") + recipients.map { it.groupName.ifBlank { "Default" } }.distinct()
-        }
+        var delaySec by remember { mutableStateOf("2") }
+        val groupOptions = remember(groups) { listOf("ALL") + groups }
         var selectedGroup by remember { mutableStateOf("ALL") }
+
         val targetRecipients = remember(recipients, selectedGroup) {
             if (selectedGroup == "ALL") recipients
-            else recipients.filter { it.groupName.ifBlank { "Default" } == selectedGroup }
+            else recipients.filter { selectedGroup in it.effectiveGroups() }
         }
+        val customKeys = remember(targetRecipients) {
+            targetRecipients.flatMap { it.customFields.keys }.distinct().take(8)
+        }
+        val sample = targetRecipients.firstOrNull()
+        val preview = remember(body, sample) {
+            if (sample == null || body.isBlank()) ""
+            else MessagePersonalizer.personalize(body, sample.name, sample.normalizedPhone, sample.customFields)
+        }
+        val segInfo = remember(preview, body) {
+            SmsSegmentCalculator.analyze(preview.ifEmpty { body })
+        }
+
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
             title = { Text(if (isArabic) "إنشاء حملة لمجموعة" else "Create Group Campaign") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
-                        if (isArabic) "اختر المجموعة المستهدفة (${targetRecipients.size}):"
+                        if (isArabic) "المجموعة المستهدفة (${targetRecipients.size}):"
                         else "Target Group (${targetRecipients.size}):",
                         style = MaterialTheme.typography.labelMedium
                     )
@@ -416,9 +490,9 @@ private fun CampaignsTab(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        groups.forEach { g ->
+                        groupOptions.forEach { g ->
                             val count = if (g == "ALL") recipients.size
-                            else recipients.count { it.groupName.ifBlank { "Default" } == g }
+                            else recipients.count { g in it.effectiveGroups() }
                             val label = if (g == "ALL") (if (isArabic) "الكل ($count)" else "All ($count)") else "$g ($count)"
                             FilterChip(
                                 selected = selectedGroup == g,
@@ -427,12 +501,42 @@ private fun CampaignsTab(
                             )
                         }
                     }
+
+                    if (templates.isNotEmpty()) {
+                        Text(if (isArabic) "القوالب المحفوظة:" else "Templates:", style = MaterialTheme.typography.labelSmall)
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            templates.forEach { tpl ->
+                                SuggestionChip(
+                                    onClick = { body = tpl.body; if (name.isBlank()) name = tpl.name },
+                                    label = { Text(tpl.name) }
+                                )
+                            }
+                        }
+                    }
+
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
                         label = { Text(if (isArabic) "اسم الحملة (للحفظ فقط - لا يُرسل)" else "Campaign Title (internal only)") },
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    Text(if (isArabic) "إدراج متغير:" else "Insert variable:", style = MaterialTheme.typography.labelSmall)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("name", "phone").plus(customKeys).forEach { key ->
+                            SuggestionChip(
+                                onClick = { body = "$body{$key}" },
+                                label = { Text("{$key}") }
+                            )
+                        }
+                    }
+
                     OutlinedTextField(
                         value = body,
                         onValueChange = { body = it },
@@ -440,16 +544,56 @@ private fun CampaignsTab(
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    Text(
+                        if (isArabic)
+                            "${segInfo.encoding.name} • ${segInfo.characterCount} حرف • ${segInfo.segmentCount} جزء SMS"
+                        else
+                            "${segInfo.encoding.name} • ${segInfo.characterCount} chars • ${segInfo.segmentCount} SMS part(s)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    if (preview.isNotBlank()) {
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                            Text(
+                                "${if (isArabic) "معاينة:" else "Preview:"}\n$preview",
+                                modifier = Modifier.padding(10.dp),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = delaySec,
+                            onValueChange = { delaySec = it.filter { ch -> ch.isDigit() } },
+                            label = { Text(if (isArabic) "التأخير (ثانية)" else "Delay (sec)") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                if (body.isNotBlank()) {
+                                    onSaveTemplate(name.ifBlank { "قالب ${templates.size + 1}" }, body)
+                                }
+                            }
+                        ) {
+                            Text(if (isArabic) "حفظ كقالب" else "Save Template")
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     enabled = body.isNotBlank() && targetRecipients.isNotEmpty(),
                     onClick = {
-                        if (body.isNotBlank() && targetRecipients.isNotEmpty()) {
-                            onCreateQuick(name, body, targetRecipients)
-                            showCreateDialog = false
-                        }
+                        val delayMs = (delaySec.toLongOrNull() ?: 2L).coerceIn(1L, 60L) * 1000L
+                        onCreateQuick(name, body, targetRecipients, 10, delayMs)
+                        showCreateDialog = false
                     }
                 ) { Text(if (isArabic) "إنشاء (${targetRecipients.size})" else "Create (${targetRecipients.size})") }
             },
@@ -486,81 +630,114 @@ private fun CampaignsTab(
             }
         )
     }
+
+    detailTarget?.let { camp ->
+        AlertDialog(
+            onDismissRequest = { detailTarget = null },
+            title = { Text(camp.name) },
+            text = {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(detailRecipients, key = { it.id }) { r ->
+                        Column {
+                            Text(
+                                "${r.name.ifBlank { r.normalizedPhone }} — ${r.status.name}",
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Text(
+                                "${r.normalizedPhone} (${r.partsSent}/${r.partCount} sent, ${r.partsDelivered}/${r.partCount} delivered)",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            r.errorMessage?.let {
+                                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onShareCsvReport(camp) }) {
+                    Text(if (isArabic) "تصدير CSV" else "Export CSV")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { detailTarget = null }) {
+                    Text(if (isArabic) "إغلاق" else "Close")
+                }
+            }
+        )
+    }
 }
 
 @Composable
 private fun RecipientsTab(
     isArabic: Boolean,
     recipients: List<Recipient>,
-    group: String,
-    onGroupChange: (String) -> Unit,
-    onAdd: (String, String, String) -> Unit,
+    groups: List<String>,
+    activeGroup: String,
+    onActiveGroupChange: (String) -> Unit,
+    onAdd: (String, String, List<String>, Map<String, String>) -> Unit,
+    onUpdate: (String, String, List<String>, Map<String, String>) -> Unit,
     onDelete: (String) -> Unit,
+    onCreateGroup: (String) -> Unit,
+    onDeleteGroup: (String) -> Unit,
+    onAssignToGroup: (Set<String>, String, Boolean) -> Unit,
     onPickContact: () -> Unit,
     onImportFile: () -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
     var filterGroup by remember { mutableStateOf("ALL") }
+    var selectedIds by remember { mutableStateOf(setOf<String>()) }
 
-    val existingGroups = remember(recipients) {
-        recipients.map { it.groupName.ifBlank { "Default" } }.distinct()
-    }
-    val filteredRecipients = remember(recipients, filterGroup) {
-        if (filterGroup == "ALL") recipients
-        else recipients.filter { it.groupName.ifBlank { "Default" } == filterGroup }
+    var showAddEditDialog by remember { mutableStateOf(false) }
+    var editingRecipient by remember { mutableStateOf<Recipient?>(null) }
+    var showGroupsDialog by remember { mutableStateOf(false) }
+    var showBulkAssignDialog by remember { mutableStateOf(false) }
+
+    val filteredRecipients = remember(recipients, filterGroup, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        recipients.filter { r ->
+            val groupOk = filterGroup == "ALL" || filterGroup in r.effectiveGroups()
+            val queryOk = q.isEmpty() ||
+                r.name.lowercase().contains(q) ||
+                r.normalizedPhone.lowercase().contains(q) ||
+                r.rawPhone.lowercase().contains(q)
+            groupOk && queryOk
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(if (isArabic) "الاسم" else "Name") },
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = { editingRecipient = null; showAddEditDialog = true },
                 modifier = Modifier.weight(1f)
-            )
-            OutlinedTextField(
-                value = phone,
-                onValueChange = { phone = it },
-                label = { Text(if (isArabic) "الهاتف" else "Phone") },
-                modifier = Modifier.weight(1f)
-            )
+            ) { Text(if (isArabic) "+ إضافة مستلم" else "+ Add Recipient") }
+            OutlinedButton(onClick = { showGroupsDialog = true }) {
+                Icon(Icons.Default.GroupAdd, contentDescription = null)
+                Spacer(Modifier.padding(horizontal = 2.dp))
+                Text(if (isArabic) "المجموعات" else "Groups")
+            }
         }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onPickContact, modifier = Modifier.weight(1f)) {
+                Text(if (isArabic) "جهات الاتصال ($activeGroup)" else "Contacts ($activeGroup)")
+            }
+            OutlinedButton(onClick = onImportFile, modifier = Modifier.weight(1f)) {
+                Text(if (isArabic) "استيراد CSV / TXT" else "Import CSV / TXT")
+            }
+        }
+
         OutlinedTextField(
-            value = group,
-            onValueChange = onGroupChange,
-            label = { Text(if (isArabic) "المجموعة (اكتب اسماً جديداً أو اختر)" else "Group (type new or pick)") },
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            label = { Text(if (isArabic) "بحث بالاسم أو الرقم..." else "Search by name or phone...") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        if (existingGroups.isNotEmpty()) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                existingGroups.forEach { g ->
-                    SuggestionChip(
-                        onClick = { onGroupChange(g) },
-                        label = { Text(g) }
-                    )
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
-                if (phone.isNotBlank()) {
-                    onAdd(name, phone, group.ifBlank { "Default" })
-                    name = ""
-                    phone = ""
-                }
-            }) { Text(if (isArabic) "إضافة" else "Add") }
-            OutlinedButton(onClick = onPickContact) {
-                Text(if (isArabic) "جهات الاتصال" else "Contacts")
-            }
-            OutlinedButton(onClick = onImportFile) {
-                Text(if (isArabic) "CSV / TXT" else "CSV / TXT")
-            }
-        }
 
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -571,43 +748,308 @@ private fun RecipientsTab(
                 onClick = { filterGroup = "ALL" },
                 label = { Text(if (isArabic) "الكل (${recipients.size})" else "All (${recipients.size})") }
             )
-            existingGroups.forEach { g ->
-                val count = recipients.count { it.groupName.ifBlank { "Default" } == g }
+            groups.forEach { g ->
+                val count = recipients.count { g in it.effectiveGroups() }
                 FilterChip(
                     selected = filterGroup == g,
-                    onClick = { filterGroup = g },
+                    onClick = { filterGroup = g; onActiveGroupChange(g) },
                     label = { Text("$g ($count)") }
                 )
             }
         }
 
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(filteredRecipients, key = { it.id }) { r ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(r.name.ifBlank { r.normalizedPhone }, fontWeight = FontWeight.Medium)
-                            Text(
-                                "${r.normalizedPhone.ifBlank { r.rawPhone }} • ${r.groupName}",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            if (!r.isValid) {
-                                Text(r.validationWarning ?: "Invalid", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
-                            }
+        if (selectedIds.isNotEmpty()) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (isArabic) "محدد: ${selectedIds.size}" else "Selected: ${selectedIds.size}",
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { showBulkAssignDialog = true }) {
+                            Text(if (isArabic) "تعيين لمجموعة" else "Assign Group")
                         }
-                        IconButton(onClick = { onDelete(r.id) }) {
-                            Icon(Icons.Default.Delete, contentDescription = null)
+                        TextButton(onClick = { selectedIds = emptySet() }) {
+                            Text(if (isArabic) "إلغاء" else "Clear")
                         }
                     }
                 }
             }
         }
+
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(filteredRecipients, key = { it.id }) { r ->
+                val isSelected = r.id in selectedIds
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = isSelected,
+                            onCheckedChange = { checked ->
+                                selectedIds = if (checked) selectedIds + r.id else selectedIds - r.id
+                            }
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(r.name.ifBlank { r.normalizedPhone }, fontWeight = FontWeight.Medium)
+                            Text(r.normalizedPhone.ifBlank { r.rawPhone }, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                r.effectiveGroups().joinToString(" • "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (r.customFields.isNotEmpty()) {
+                                Text(
+                                    r.customFields.entries.joinToString(" | ") { "${it.key}: ${it.value}" },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (!r.isValid) {
+                                Text(r.validationWarning ?: "Invalid", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        IconButton(onClick = { editingRecipient = r; showAddEditDialog = true }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit")
+                        }
+                        IconButton(onClick = { onDelete(r.id) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddEditDialog) {
+        val editing = editingRecipient
+        var name by remember(editing) { mutableStateOf(editing?.name.orEmpty()) }
+        var phone by remember(editing) { mutableStateOf(editing?.rawPhone.orEmpty()) }
+        var selectedGroups by remember(editing) {
+            mutableStateOf(
+                editing?.effectiveGroups()?.toSet() ?: setOf(activeGroup.ifBlank { "Default" })
+            )
+        }
+        var newGroupInput by remember { mutableStateOf("") }
+        var customKey by remember { mutableStateOf("") }
+        var customVal by remember { mutableStateOf("") }
+        var customMap by remember(editing) { mutableStateOf(editing?.customFields ?: emptyMap()) }
+
+        AlertDialog(
+            onDismissRequest = { showAddEditDialog = false },
+            title = {
+                Text(
+                    if (editing == null) (if (isArabic) "إضافة مستلم" else "Add Recipient")
+                    else (if (isArabic) "تعديل المستلم" else "Edit Recipient")
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text(if (isArabic) "الاسم" else "Name") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (editing == null) {
+                        OutlinedTextField(
+                            value = phone,
+                            onValueChange = { phone = it },
+                            label = { Text(if (isArabic) "رقم الهاتف" else "Phone Number") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Text(
+                        if (isArabic) "المجموعات (يمكن اختيار أكثر من مجموعة):"
+                        else "Groups (multi-select):",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    groups.forEach { g ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = g in selectedGroups,
+                                onCheckedChange = { checked ->
+                                    selectedGroups = if (checked) selectedGroups + g else selectedGroups - g
+                                }
+                            )
+                            Text(g)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = newGroupInput,
+                            onValueChange = { newGroupInput = it },
+                            label = { Text(if (isArabic) "مجموعة جديدة" else "New group") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            val clean = newGroupInput.trim()
+                            if (clean.isNotEmpty()) {
+                                onCreateGroup(clean)
+                                selectedGroups = selectedGroups + clean
+                                newGroupInput = ""
+                            }
+                        }) { Text("+") }
+                    }
+
+                    Text(
+                        if (isArabic) "حقول مخصصة (مثل: المبلغ = 75):"
+                        else "Custom fields (e.g. amount = 75):",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    customMap.forEach { (k, v) ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("{$k} = $v", style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { customMap = customMap - k }) {
+                                Text(if (isArabic) "حذف" else "Remove")
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = customKey,
+                            onValueChange = { customKey = it },
+                            label = { Text(if (isArabic) "الحقل" else "Key") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = customVal,
+                            onValueChange = { customVal = it },
+                            label = { Text(if (isArabic) "القيمة" else "Value") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            if (customKey.isNotBlank()) {
+                                customMap = customMap + (customKey.trim() to customVal.trim())
+                                customKey = ""
+                                customVal = ""
+                            }
+                        }) { Text("+") }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val finalGroups = selectedGroups.toList().ifEmpty { listOf("Default") }
+                    if (editing == null) {
+                        if (phone.isNotBlank()) {
+                            onAdd(name, phone, finalGroups, customMap)
+                            showAddEditDialog = false
+                        }
+                    } else {
+                        onUpdate(editing.id, name, finalGroups, customMap)
+                        showAddEditDialog = false
+                    }
+                }) { Text(if (isArabic) "حفظ" else "Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddEditDialog = false }) {
+                    Text(if (isArabic) "إلغاء" else "Cancel")
+                }
+            }
+        )
+    }
+
+    if (showGroupsDialog) {
+        var newGrp by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showGroupsDialog = false },
+            title = { Text(if (isArabic) "إدارة المجموعات" else "Manage Groups") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = newGrp,
+                            onValueChange = { newGrp = it },
+                            label = { Text(if (isArabic) "اسم المجموعة الجديدة" else "New group name") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(onClick = {
+                            if (newGrp.isNotBlank()) {
+                                onCreateGroup(newGrp.trim())
+                                newGrp = ""
+                            }
+                        }) { Text(if (isArabic) "إنشاء" else "Create") }
+                    }
+                    groups.forEach { g ->
+                        val count = recipients.count { g in it.effectiveGroups() }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("$g ($count)")
+                            if (g != "Default") {
+                                IconButton(onClick = { onDeleteGroup(g) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete group")
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showGroupsDialog = false }) {
+                    Text(if (isArabic) "إغلاق" else "Close")
+                }
+            }
+        )
+    }
+
+    if (showBulkAssignDialog) {
+        var targetGroup by remember { mutableStateOf(groups.firstOrNull() ?: "Default") }
+        AlertDialog(
+            onDismissRequest = { showBulkAssignDialog = false },
+            title = { Text(if (isArabic) "تعيين ${selectedIds.size} مستلم إلى مجموعة" else "Assign ${selectedIds.size} to Group") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    groups.forEach { g ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            FilterChip(
+                                selected = targetGroup == g,
+                                onClick = { targetGroup = g },
+                                label = { Text(g) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        onAssignToGroup(selectedIds, targetGroup, false)
+                        selectedIds = emptySet()
+                        showBulkAssignDialog = false
+                    }) { Text(if (isArabic) "إزالة من المجموعة" else "Remove") }
+                    Button(onClick = {
+                        onAssignToGroup(selectedIds, targetGroup, true)
+                        selectedIds = emptySet()
+                        showBulkAssignDialog = false
+                    }) { Text(if (isArabic) "إضافة للمجموعة" else "Add to Group") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkAssignDialog = false }) {
+                    Text(if (isArabic) "إلغاء" else "Cancel")
+                }
+            }
+        )
     }
 }
 
