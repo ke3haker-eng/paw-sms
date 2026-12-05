@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PAW للرسائل</string>
+    <string name="bridge_notification_channel">خدمة الجسر المحلي</string>
+    <string name="bridge_notification_title">جسر PAW المحلي نشط</string>
+    <string name="bridge_notification_text">يستمع على %1$s للوحة التحكم المقترنة</string>
+    <string name="campaign_notification_channel">حملات الرسائل النصية</string>
+    <string name="campaign_notification_title">جارٍ إرسال حملة الرسائل</string>
+    <string name="campaign_notification_text">%1$s: تمّت معالجة %2$d من %3$d</string>
+</resources>

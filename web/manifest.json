@@ -1,0 +1,19 @@
+{
+  "name": "PAW — Personal Android SMS Campaign System",
+  "short_name": "PAW SMS",
+  "description": "Privacy-first local-network SMS campaign dashboard paired with your Android device.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#0f766e",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+# Android / Gradle
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/android/build/
+/android/app/build/
+/android/**/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Keystores & Secrets
+*.jks
+*.keystore
+secrets.properties
+
+# Node / Web test artifacts
+node_modules/
+npm-debug.log*
+coverage/
+
+# OS / Editor
+Thumbs.db
+*.swp
+*.swo
+.vscode/

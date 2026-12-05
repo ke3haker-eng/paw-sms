@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PAW SMS</string>
+    <string name="bridge_notification_channel">Local Bridge Service</string>
+    <string name="bridge_notification_title">PAW Local Bridge Active</string>
+    <string name="bridge_notification_text">Listening on %1$s for paired dashboard</string>
+    <string name="campaign_notification_channel">SMS Campaigns</string>
+    <string name="campaign_notification_title">Sending SMS Campaign</string>
+    <string name="campaign_notification_text">%1$s: %2$d / %3$d processed</string>
+</resources>

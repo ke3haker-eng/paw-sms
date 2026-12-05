@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+        SMS & SIM Permissions:
+        - SEND_SMS: Required to transmit real SMS messages via device SIM card.
+        - READ_PHONE_STATE: Required by SubscriptionManager to list active dual-SIM cards.
+        - READ_CONTACTS: Optional, used only when the user opens the native Contact Picker.
+    -->
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+
+    <!--
+        Local-Network Bridge Permissions:
+        Android requires android.permission.INTERNET for any AF_INET ServerSocket binding,
+        even when binding strictly to the local Wi-Fi LAN interface. PAW never makes
+        outbound internet requests, analytics calls, or remote telemetry connections.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+
+    <!-- Foreground Services & Notifications for reliable background campaign/bridge execution -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
+
+    <application
+        android:name=".PawApplication"
+        android:allowBackup="false"
+        android:icon="@android:drawable/sym_action_chat"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.PAW"
+        android:usesCleartextTraffic="false"
+        tools:targetApi="35">
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.PAW">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Local Network HTTP/WebSocket Bridge Foreground Service -->
+        <service
+            android:name=".bridge.BridgeService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- WorkManager custom configuration via HiltWorkerFactory -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
+        <!-- SMS Sent & Delivery Broadcast Receivers (internal only) -->
+        <receiver
+            android:name=".sms.SmsSentReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".sms.SmsDeliveryReceiver"
+            android:exported="false" />
+
+    </application>
+
+</manifest>

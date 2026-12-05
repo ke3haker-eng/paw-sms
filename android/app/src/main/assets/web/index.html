@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f766e" />
+  <title>PAW — Personal Android SMS Campaign System</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary Navigation">
+      <div class="brand">
+        <img src="./icons/icon.svg" alt="PAW" />
+        <div>
+          <div class="brand-title" data-i18n="appTitle">PAW — نظام حملات SMS</div>
+          <div class="brand-sub" data-i18n="appSubtitle">جسر أندرويد المحلي</div>
+        </div>
+      </div>
+      <button class="nav-btn active" data-view="overview" data-i18n="navOverview">نظرة عامة</button>
+      <button class="nav-btn" data-view="recipients" data-i18n="navRecipients">المستلمون</button>
+      <button class="nav-btn" data-view="composer" data-i18n="navComposer">محرر الرسائل</button>
+      <button class="nav-btn" data-view="queue" data-i18n="navQueue">طابور الحملات</button>
+      <button class="nav-btn" data-view="logs" data-i18n="navLogs">سجل التسليم</button>
+      <button class="nav-btn" data-view="history" data-i18n="navHistory">السجل والتقارير</button>
+      <button class="nav-btn" data-view="connection" data-i18n="navConnection">اتصال الجهاز</button>
+      <button class="nav-btn" data-view="settings" data-i18n="navSettings">الإعدادات</button>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="row">
+          <span class="status-pill" id="top-conn-pill">
+            <span class="dot" id="top-conn-dot"></span>
+            <span id="top-conn-text" data-i18n="disconnected">غير متصل</span>
+          </span>
+          <span class="status-pill" id="top-device-pill">📱 <span id="top-device-name">—</span></span>
+        </div>
+        <div class="row">
+          <button class="btn btn-outline btn-sm" id="btn-sync-top" data-i18n="syncNow">مزامنة مع أندرويد</button>
+          <button class="btn btn-outline btn-sm" id="btn-lang-top">EN</button>
+          <button class="btn btn-outline btn-sm" id="btn-theme-top">🌙</button>
+        </div>
+      </header>
+
+      <main class="content" id="main-content"></main>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <div class="modal-backdrop hidden" id="confirm-modal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <h3 id="modal-title"></h3>
+      <p id="modal-body"></p>
+      <div class="row" style="justify-content: flex-end; margin-top: 16px;">
+        <button class="btn btn-outline" id="modal-cancel" data-i18n="cancel">إلغاء</button>
+        <button class="btn" id="modal-confirm" data-i18n="confirm">تأكيد وإرسال</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
