@@ -8,8 +8,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +31,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -104,6 +108,7 @@ fun PawMainScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    var currentGroupInput by remember { mutableStateOf("Default") }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
 
@@ -159,7 +164,7 @@ fun PawMainScreen(
                             if (pc.moveToFirst()) {
                                 val numIdx = pc.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
                                 val num = if (numIdx >= 0) pc.getString(numIdx).orEmpty() else ""
-                                if (num.isNotBlank()) viewModel.addRecipient(name, num, "Contacts")
+                                if (num.isNotBlank()) viewModel.addRecipient(name, num, currentGroupInput.ifBlank { "Default" })
                             }
                         }
                     }
@@ -232,7 +237,7 @@ fun PawMainScreen(
                     campaigns = campaigns,
                     recipients = recipients,
                     onImportBundle = { bundlePicker.launch(arrayOf("application/json", "*/*")) },
-                    onCreateQuick = { name, msg -> viewModel.createQuickCampaign(name, msg, recipients) },
+                    onCreateQuick = { name, msg, target -> viewModel.createQuickCampaign(name, msg, target) },
                     onConfirm = { viewModel.confirmAndStartCampaign(it) },
                     onPause = { viewModel.pauseCampaign(it) },
                     onResume = { viewModel.resumeCampaign(it) },
@@ -242,6 +247,8 @@ fun PawMainScreen(
                 1 -> RecipientsTab(
                     isArabic = isArabic,
                     recipients = recipients,
+                    group = currentGroupInput,
+                    onGroupChange = { currentGroupInput = it },
                     onAdd = { n, p, g -> viewModel.addRecipient(n, p, g) },
                     onDelete = { viewModel.deleteRecipient(it) },
                     onPickContact = { contactPicker.launch(null) },
@@ -285,7 +292,7 @@ private fun CampaignsTab(
     campaigns: List<Campaign>,
     recipients: List<Recipient>,
     onImportBundle: () -> Unit,
-    onCreateQuick: (String, String) -> Unit,
+    onCreateQuick: (String, String, List<Recipient>) -> Unit,
     onConfirm: (String) -> Unit,
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
@@ -387,11 +394,39 @@ private fun CampaignsTab(
     if (showCreateDialog) {
         var name by remember { mutableStateOf("") }
         var body by remember { mutableStateOf("") }
+        val groups = remember(recipients) {
+            listOf("ALL") + recipients.map { it.groupName.ifBlank { "Default" } }.distinct()
+        }
+        var selectedGroup by remember { mutableStateOf("ALL") }
+        val targetRecipients = remember(recipients, selectedGroup) {
+            if (selectedGroup == "ALL") recipients
+            else recipients.filter { it.groupName.ifBlank { "Default" } == selectedGroup }
+        }
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
-            title = { Text(if (isArabic) "إنشاء حملة سريعة" else "Create Quick Campaign") },
+            title = { Text(if (isArabic) "إنشاء حملة لمجموعة" else "Create Group Campaign") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (isArabic) "اختر المجموعة المستهدفة (${targetRecipients.size}):"
+                        else "Target Group (${targetRecipients.size}):",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        groups.forEach { g ->
+                            val count = if (g == "ALL") recipients.size
+                            else recipients.count { it.groupName.ifBlank { "Default" } == g }
+                            val label = if (g == "ALL") (if (isArabic) "الكل ($count)" else "All ($count)") else "$g ($count)"
+                            FilterChip(
+                                selected = selectedGroup == g,
+                                onClick = { selectedGroup = g },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
@@ -409,13 +444,14 @@ private fun CampaignsTab(
             },
             confirmButton = {
                 Button(
+                    enabled = body.isNotBlank() && targetRecipients.isNotEmpty(),
                     onClick = {
-                        if (body.isNotBlank()) {
-                            onCreateQuick(name, body)
+                        if (body.isNotBlank() && targetRecipients.isNotEmpty()) {
+                            onCreateQuick(name, body, targetRecipients)
                             showCreateDialog = false
                         }
                     }
-                ) { Text(if (isArabic) "إنشاء" else "Create") }
+                ) { Text(if (isArabic) "إنشاء (${targetRecipients.size})" else "Create (${targetRecipients.size})") }
             },
             dismissButton = {
                 TextButton(onClick = { showCreateDialog = false }) {
@@ -456,6 +492,8 @@ private fun CampaignsTab(
 private fun RecipientsTab(
     isArabic: Boolean,
     recipients: List<Recipient>,
+    group: String,
+    onGroupChange: (String) -> Unit,
     onAdd: (String, String, String) -> Unit,
     onDelete: (String) -> Unit,
     onPickContact: () -> Unit,
@@ -463,7 +501,15 @@ private fun RecipientsTab(
 ) {
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
-    var group by remember { mutableStateOf("Default") }
+    var filterGroup by remember { mutableStateOf("ALL") }
+
+    val existingGroups = remember(recipients) {
+        recipients.map { it.groupName.ifBlank { "Default" } }.distinct()
+    }
+    val filteredRecipients = remember(recipients, filterGroup) {
+        if (filterGroup == "ALL") recipients
+        else recipients.filter { it.groupName.ifBlank { "Default" } == filterGroup }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -480,10 +526,30 @@ private fun RecipientsTab(
                 modifier = Modifier.weight(1f)
             )
         }
+        OutlinedTextField(
+            value = group,
+            onValueChange = onGroupChange,
+            label = { Text(if (isArabic) "المجموعة (اكتب اسماً جديداً أو اختر)" else "Group (type new or pick)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (existingGroups.isNotEmpty()) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                existingGroups.forEach { g ->
+                    SuggestionChip(
+                        onClick = { onGroupChange(g) },
+                        label = { Text(g) }
+                    )
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
                 if (phone.isNotBlank()) {
-                    onAdd(name, phone, group)
+                    onAdd(name, phone, group.ifBlank { "Default" })
                     name = ""
                     phone = ""
                 }
@@ -496,8 +562,27 @@ private fun RecipientsTab(
             }
         }
 
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            FilterChip(
+                selected = filterGroup == "ALL",
+                onClick = { filterGroup = "ALL" },
+                label = { Text(if (isArabic) "الكل (${recipients.size})" else "All (${recipients.size})") }
+            )
+            existingGroups.forEach { g ->
+                val count = recipients.count { it.groupName.ifBlank { "Default" } == g }
+                FilterChip(
+                    selected = filterGroup == g,
+                    onClick = { filterGroup = g },
+                    label = { Text("$g ($count)") }
+                )
+            }
+        }
+
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(recipients, key = { it.id }) { r ->
+            items(filteredRecipients, key = { it.id }) { r ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         Modifier
@@ -508,7 +593,10 @@ private fun RecipientsTab(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(r.name.ifBlank { r.normalizedPhone }, fontWeight = FontWeight.Medium)
-                            Text(r.normalizedPhone.ifBlank { r.rawPhone }, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "${r.normalizedPhone.ifBlank { r.rawPhone }} • ${r.groupName}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
                             if (!r.isValid) {
                                 Text(r.validationWarning ?: "Invalid", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                             }
