@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Contacts
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GroupAdd
@@ -66,11 +65,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
@@ -303,8 +298,7 @@ fun PawMainScreen(
                     onStart = { viewModel.startBridge() },
                     onStop = { viewModel.stopBridge() },
                     onGeneratePin = { viewModel.generatePin() },
-                    onRevoke = { viewModel.revokePairing() },
-                    onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                    onRevoke = { viewModel.revokePairing() }
                 )
                 3 -> SettingsTab(
                     isArabic = isArabic,
@@ -1066,11 +1060,8 @@ private fun BridgeTab(
     onStart: () -> Unit,
     onStop: () -> Unit,
     onGeneratePin: () -> Unit,
-    onRevoke: () -> Unit,
-    onNotify: (String) -> Unit
+    onRevoke: () -> Unit
 ) {
-    val clipboard = LocalClipboardManager.current
-    val uriHandler = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1079,31 +1070,12 @@ private fun BridgeTab(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                if (uiState.isRunning) {
-                    SelectionContainer {
-                        Text(
-                            if (isArabic) "نشط على: ${uiState.bridgeUrl}" else "Running at: ${uiState.bridgeUrl}",
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = {
-                            clipboard.setText(AnnotatedString(uiState.bridgeUrl))
-                            onNotify(if (isArabic) "تم نسخ الرابط" else "URL copied")
-                        }) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null)
-                            Spacer(Modifier.padding(horizontal = 3.dp))
-                            Text(if (isArabic) "نسخ الرابط" else "Copy URL")
-                        }
-                        OutlinedButton(onClick = {
-                            runCatching { uriHandler.openUri(uiState.bridgeUrl) }
-                        }) {
-                            Text(if (isArabic) "فتح في المتصفح" else "Open")
-                        }
-                    }
-                } else {
-                    Text(if (isArabic) "متوقف" else "Stopped")
-                }
+                Text(
+                    if (uiState.isRunning)
+                        (if (isArabic) "نشط على: ${uiState.bridgeUrl}" else "Running at: ${uiState.bridgeUrl}")
+                    else
+                        (if (isArabic) "متوقف" else "Stopped")
+                )
                 Text(
                     if (uiState.isWifiConnected)
                         (if (isArabic) "شبكة Wi-Fi متصلة" else "Wi-Fi Connected")
@@ -1121,28 +1093,12 @@ private fun BridgeTab(
                     }
                 }
                 uiState.pairingPin?.let { pin ->
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SelectionContainer {
-                            Text(
-                                if (isArabic) "رمز الاقتران: $pin" else "Pairing PIN: $pin",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        OutlinedButton(onClick = {
-                            clipboard.setText(AnnotatedString(pin))
-                            onNotify(if (isArabic) "تم نسخ رمز PIN" else "PIN copied")
-                        }) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null)
-                            Spacer(Modifier.padding(horizontal = 2.dp))
-                            Text(if (isArabic) "نسخ PIN" else "Copy")
-                        }
-                    }
+                    Text(
+                        if (isArabic) "رمز الاقتران (صالح لـ 5 دقائق): $pin" else "Pairing PIN (valid 5 min): $pin",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 if (uiState.isPaired) {
                     Row(
