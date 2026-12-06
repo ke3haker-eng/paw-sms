@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main ]
     paths:
-      - 'paw-sms-system*.zip'
+      - 'paw-sms-system.zip'
   workflow_dispatch:
 
 permissions:
@@ -16,14 +16,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract latest paw-sms-system ZIP
+      - name: Extract paw-sms-system.zip
         run: |
-          ZIP_FILE=$(ls -t paw-sms-system*.zip 2>/dev/null | head -n 1)
-          if [ -n "$ZIP_FILE" ] && [ -f "$ZIP_FILE" ]; then
-            echo "Extracting $ZIP_FILE"
-            unzip -o "$ZIP_FILE" -x ".github/workflows/*"
+          if [ -f "paw-sms-system.zip" ]; then
+            unzip -o paw-sms-system.zip -x ".github/workflows/*"
           else
-            echo "No paw-sms-system*.zip found"
+            echo "paw-sms-system.zip not found"
             exit 1
           fi
 
@@ -33,7 +31,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "chore: unpack updated paw-sms-system zip"
+            git commit -m "chore: unpack paw-sms-system.zip"
             git push
           else
             echo "No changes to commit"
