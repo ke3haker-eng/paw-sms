@@ -1,6 +1,8 @@
 package com.paw.sms.ui
 
 import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -153,6 +155,8 @@ fun PawMainScreen(
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var activeContactGroup by remember { mutableStateOf("Default") }
+    var showMultiContactPicker by remember { mutableStateOf(false) }
+    var deviceContacts by remember { mutableStateOf<List<DeviceContact>>(emptyList()) }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -392,7 +396,18 @@ fun PawMainScreen(
                     onCreateGroup = { viewModel.createGroup(it) },
                     onDeleteGroup = { viewModel.deleteGroup(it) },
                     onAssignToGroup = { ids, grp, add -> viewModel.assignRecipientsToGroup(ids, grp, add) },
-                    onPickContact = { contactPicker.launch(null) },
+                    onPickContact = {
+                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
+                            PackageManager.PERMISSION_GRANTED
+                        if (granted) {
+                            scope.launch {
+                                deviceContacts = viewModel.loadDeviceContacts()
+                                showMultiContactPicker = true
+                            }
+                        } else {
+                            permissionLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
+                        }
+                    },
                     onImportFile = { csvPicker.launch(arrayOf("text/*", "text/csv", "*/*")) }
                 )
                 2 -> BridgeTab(
@@ -417,6 +432,153 @@ fun PawMainScreen(
             }
         }
     }
+
+    if (showMultiContactPicker) {
+        MultiContactPickerDialog(
+            isArabic = isArabic,
+            contacts = deviceContacts,
+            groups = groups,
+            initialGroup = activeContactGroup,
+            onDismiss = { showMultiContactPicker = false },
+            onConfirm = { selected, targetGroups ->
+                viewModel.addRecipientsBatch(selected, targetGroups)
+                showMultiContactPicker = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun MultiContactPickerDialog(
+    isArabic: Boolean,
+    contacts: List<DeviceContact>,
+    groups: List<String>,
+    initialGroup: String,
+    onDismiss: () -> Unit,
+    onConfirm: (List<DeviceContact>, List<String>) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var selectedPhones by remember { mutableStateOf(setOf<String>()) }
+    var selectedGroup by remember { mutableStateOf(initialGroup.ifBlank { "Default" }) }
+
+    val filtered = remember(contacts, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) contacts
+        else contacts.filter {
+            it.name.lowercase().contains(q) || it.phone.lowercase().contains(q)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (isArabic) "اختيار جهات اتصال متعددة (${selectedPhones.size})"
+                else "Select Multiple Contacts (${selectedPhones.size})",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(if (isArabic) "بحث بالاسم أو الرقم..." else "Search name or phone...") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    if (isArabic) "إضافة إلى المجموعة:" else "Add to group:",
+                    style = MaterialTheme.typography.labelSmall
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    groups.forEach { g ->
+                        FilterChip(
+                            selected = selectedGroup == g,
+                            onClick = { selectedGroup = g },
+                            label = { Text(g) }
+                        )
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    TextButton(onClick = {
+                        selectedPhones = selectedPhones + filtered.map { it.phone }
+                    }) {
+                        Text(if (isArabic) "تحديد الكل (${filtered.size})" else "Select All (${filtered.size})")
+                    }
+                    TextButton(onClick = { selectedPhones = emptySet() }) {
+                        Text(if (isArabic) "إلغاء التحديد" else "Clear")
+                    }
+                }
+                if (filtered.isEmpty()) {
+                    Text(
+                        if (isArabic) "لا توجد جهات اتصال مطابقة" else "No matching contacts",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.height(260.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(filtered, key = { it.phone }) { contact ->
+                            val checked = contact.phone in selectedPhones
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { isChecked ->
+                                        selectedPhones = if (isChecked) selectedPhones + contact.phone
+                                        else selectedPhones - contact.phone
+                                    }
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        contact.name.ifBlank { contact.phone },
+                                        fontWeight = FontWeight.Medium,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Text(
+                                        contact.phone,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = selectedPhones.isNotEmpty(),
+                onClick = {
+                    val chosen = contacts.filter { it.phone in selectedPhones }
+                    onConfirm(chosen, listOf(selectedGroup))
+                }
+            ) {
+                Text(if (isArabic) "إضافة (${selectedPhones.size})" else "Add (${selectedPhones.size})")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (isArabic) "إلغاء" else "Cancel")
+            }
+        }
+    )
 }
 
 @Composable
@@ -1665,7 +1827,7 @@ private fun SettingsTab(
                 Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "PAW SMS v1.3.0 • Open Source & Local-First",
+                    "PAW SMS v1.3.1 • Open Source & Local-First",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -1,6 +1,12 @@
 package com.paw.sms.ui
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.provider.ContactsContract
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.paw.sms.bridge.BridgeService
@@ -32,6 +38,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.util.UUID
 import javax.inject.Inject
+
+data class DeviceContact(val name: String, val phone: String)
 
 data class BridgeUiState(
     val isRunning: Boolean = false,
@@ -142,6 +150,56 @@ class MainViewModel @Inject constructor(
     fun setDefaultRegion(region: String) {
         tokenStorage.setDefaultRegion(region)
         refreshStatus()
+    }
+
+    suspend fun loadDeviceContacts(): List<DeviceContact> = withContext(Dispatchers.IO) {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!granted) return@withContext emptyList()
+
+        val result = LinkedHashMap<String, DeviceContact>()
+        val cursor = context.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER
+            ),
+            null,
+            null,
+            "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
+        )
+        cursor?.use { c ->
+            val nameIdx = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+            val numIdx = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+            while (c.moveToNext()) {
+                val name = if (nameIdx >= 0) c.getString(nameIdx).orEmpty().trim() else ""
+                val raw = if (numIdx >= 0) c.getString(numIdx).orEmpty().trim() else ""
+                if (raw.isNotBlank()) {
+                    val key = raw.replace(Regex("[\s\-()]"), "")
+                    if (!result.containsKey(key)) {
+                        result[key] = DeviceContact(name = name, phone = raw)
+                    }
+                }
+            }
+        }
+        result.values.toList()
+    }
+
+    fun addRecipientsBatch(contacts: List<DeviceContact>, groups: List<String>) {
+        if (contacts.isEmpty()) return
+        viewModelScope.launch {
+            val region = tokenStorage.getDefaultRegion()
+            for (c in contacts) {
+                recipientRepository.addRecipient(
+                    name = c.name,
+                    rawPhone = c.phone,
+                    groups = groups,
+                    customFields = emptyMap(),
+                    defaultRegion = region
+                )
+            }
+            _uiState.update { it.copy(statusMessage = "Added/merged ${contacts.size} contacts") }
+        }
     }
 
     fun addRecipient(
