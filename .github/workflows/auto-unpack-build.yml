@@ -22,6 +22,7 @@ jobs:
           if [ -n "$ZIP_FILE" ] && [ -f "$ZIP_FILE" ]; then
             echo "Extracting $ZIP_FILE"
             unzip -o "$ZIP_FILE" -x ".github/workflows/*"
+            rm -f paw-sms-system*.zip
           else
             echo "No paw-sms-system*.zip found"
             exit 1
