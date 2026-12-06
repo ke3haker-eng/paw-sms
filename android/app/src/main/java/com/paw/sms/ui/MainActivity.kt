@@ -9,15 +9,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,19 +21,34 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
@@ -54,15 +65,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -74,17 +88,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.paw.sms.domain.model.Campaign
@@ -235,24 +251,72 @@ fun PawMainScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
                 title = {
-                    Text(
-                        if (isArabic) "PAW — نظام حملات الرسائل" else "PAW — SMS Campaign System",
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Campaign,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                if (isArabic) "PAW SMS" else "PAW SMS",
+                                fontWeight = FontWeight.ExtraBold,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                if (isArabic) "نظام حملات الرسائل الشخصي" else "Personal SMS Campaign System",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 },
                 actions = {
-                    TextButton(onClick = onToggleLanguage) {
-                        Text(if (isArabic) "EN" else "AR")
+                    IconButton(onClick = onToggleTheme) {
+                        Icon(
+                            if (darkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                            contentDescription = "Theme"
+                        )
                     }
+                    Surface(
+                        onClick = onToggleLanguage,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            if (isArabic) "EN" else "AR",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
                 }
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            NavigationBar {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
@@ -284,7 +348,7 @@ fun PawMainScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             when (selectedTab) {
                 0 -> CampaignsTab(
@@ -348,20 +412,57 @@ fun PawMainScreen(
                     onSelectSim = { viewModel.selectSim(it) },
                     onToggleConfirm = { viewModel.setRequireConfirmation(it) },
                     onReplayOnboarding = { viewModel.replayOnboarding() },
-                    onRequestPermissions = {
-                        val perms = mutableListOf(
-                            Manifest.permission.SEND_SMS,
-                            Manifest.permission.READ_PHONE_STATE,
-                            Manifest.permission.READ_CONTACTS
-                        )
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            perms.add(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                        permissionLauncher.launch(perms.toTypedArray())
-                    }
+                    onRequestPermissions = requestAllPermissions
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun StatMiniCard(label: String, value: String, modifier: Modifier = Modifier) {
+    OutlinedCard(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                value,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusBadge(status: CampaignStatus) {
+    val (bg, fg) = when (status) {
+        CampaignStatus.COMPLETED -> Color(0xFFDCFCE7) to Color(0xFF15803D)
+        CampaignStatus.RUNNING, CampaignStatus.QUEUED -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
+        CampaignStatus.PAUSED, CampaignStatus.READY -> Color(0xFFFEF3C7) to Color(0xFFB45309)
+        CampaignStatus.FAILED, CampaignStatus.CANCELLED, CampaignStatus.COMPLETED_WITH_ERRORS -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(shape = CircleShape, color = bg) {
+        Text(
+            status.name,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = fg
+        )
     }
 }
 
@@ -393,6 +494,19 @@ private fun CampaignsTab(
         detailRecipients = if (c != null) onLoadCampaignRecipients(c.id) else emptyList()
     }
 
+    val totalSent = remember(campaigns) { campaigns.sumOf { it.sentCount } }
+    val totalDelivered = remember(campaigns) { campaigns.sumOf { it.deliveredCount } }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        StatMiniCard(if (isArabic) "الحملات" else "Campaigns", campaigns.size.toString(), Modifier.weight(1f))
+        StatMiniCard(if (isArabic) "المُرسل" else "Sent", totalSent.toString(), Modifier.weight(1f))
+        StatMiniCard(if (isArabic) "المُسلّم" else "Delivered", totalDelivered.toString(), Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(12.dp))
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -400,71 +514,134 @@ private fun CampaignsTab(
         Button(
             onClick = { showCreateDialog = true },
             enabled = recipients.isNotEmpty(),
+            shape = RoundedCornerShape(12.dp),
             modifier = Modifier.weight(1f)
         ) {
-            Text(if (isArabic) "حملة جديدة (${recipients.size})" else "New Campaign (${recipients.size})")
+            Text(if (isArabic) "+ حملة جديدة (${recipients.size})" else "+ New Campaign (${recipients.size})")
         }
-        OutlinedButton(onClick = onImportBundle, modifier = Modifier.weight(1f)) {
+        OutlinedButton(
+            onClick = onImportBundle,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f)
+        ) {
             Text(if (isArabic) "استيراد .paw.json" else "Import .paw.json")
         }
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(14.dp))
 
     if (campaigns.isEmpty()) {
-        Text(
-            if (isArabic) "لا توجد حملات بعد. أنشئ حملة لمجموعة أو من لوحة الويب."
-            else "No campaigns yet. Create a group campaign or send from the web dashboard.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        OutlinedCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Campaign,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+                Text(
+                    if (isArabic) "لا توجد حملات بعد" else "No Campaigns Yet",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    if (isArabic) "أضف مستلمين من تبويب المستلمون ثم أنشئ حملتك الأولى، أو أرسل حملة من لوحة الويب."
+                    else "Add recipients in the Recipients tab and create your first campaign, or submit one from the web dashboard.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
     } else {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(campaigns, key = { it.id }) { c ->
                 val processed = (c.totalRecipients - c.pendingCount).coerceAtLeast(0)
                 val progress = if (c.totalRecipients > 0) processed.toFloat() / c.totalRecipients else 0f
-                Card(
+                OutlinedCard(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
-                    Column(Modifier.padding(14.dp)) {
+                    Column(Modifier.padding(16.dp)) {
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(c.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                            Text(c.status.name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                c.name,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatusBadge(c.status)
                         }
-                        Spacer(Modifier.height(6.dp))
-                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(10.dp))
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(CircleShape)
+                        )
+                        Spacer(Modifier.height(10.dp))
                         Text(
                             if (isArabic)
-                                "الإجمالي: ${c.totalRecipients} | مُرسل: ${c.sentCount} | مُسلّم: ${c.deliveredCount} | فشل: ${c.failedCount} | غير مؤكد: ${c.unknownCount}"
+                                "الإجمالي: ${c.totalRecipients}  •  مُرسل: ${c.sentCount}  •  مُسلّم: ${c.deliveredCount}  •  فشل: ${c.failedCount}"
                             else
-                                "Total: ${c.totalRecipients} | Sent: ${c.sentCount} | Delivered: ${c.deliveredCount} | Failed: ${c.failedCount} | Unknown: ${c.unknownCount}",
-                            style = MaterialTheme.typography.bodySmall
+                                "Total: ${c.totalRecipients}  •  Sent: ${c.sentCount}  •  Delivered: ${c.deliveredCount}  •  Failed: ${c.failedCount}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (c.unknownCount > 0) {
+                            Text(
+                                if (isArabic) "غير مؤكد: ${c.unknownCount}" else "Unknown: ${c.unknownCount}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                         c.lastError?.let {
+                            Spacer(Modifier.height(4.dp))
                             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(12.dp))
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (c.status == CampaignStatus.READY || c.status == CampaignStatus.DRAFT) {
-                                Button(onClick = { confirmTarget = c }) {
+                                Button(onClick = { confirmTarget = c }, shape = RoundedCornerShape(10.dp)) {
                                     Text(if (isArabic) "تأكيد وإرسال" else "Confirm & Send")
                                 }
                             }
                             if (c.status == CampaignStatus.RUNNING || c.status == CampaignStatus.QUEUED) {
-                                OutlinedButton(onClick = { onPause(c.id) }) {
+                                OutlinedButton(onClick = { onPause(c.id) }, shape = RoundedCornerShape(10.dp)) {
                                     Text(if (isArabic) "إيقاف مؤقت" else "Pause")
                                 }
                             }
                             if (c.status == CampaignStatus.PAUSED) {
-                                Button(onClick = { onResume(c.id) }) {
+                                Button(onClick = { onResume(c.id) }, shape = RoundedCornerShape(10.dp)) {
                                     Text(if (isArabic) "استئناف" else "Resume")
                                 }
                             }
@@ -474,11 +651,11 @@ private fun CampaignsTab(
                                 }
                             }
                             if (c.failedCount > 0 && c.status.isTerminal) {
-                                OutlinedButton(onClick = { onRetry(c.id) }) {
+                                OutlinedButton(onClick = { onRetry(c.id) }, shape = RoundedCornerShape(10.dp)) {
                                     Text(if (isArabic) "إعادة الفاشل" else "Retry Failed")
                                 }
                             }
-                            OutlinedButton(onClick = { detailTarget = c }) {
+                            OutlinedButton(onClick = { detailTarget = c }, shape = RoundedCornerShape(10.dp)) {
                                 Text(if (isArabic) "التفاصيل" else "Details")
                             }
                             IconButton(onClick = { onShareCsvReport(c) }) {
@@ -516,7 +693,7 @@ private fun CampaignsTab(
 
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
-            title = { Text(if (isArabic) "إنشاء حملة لمجموعة" else "Create Group Campaign") },
+            title = { Text(if (isArabic) "إنشاء حملة لمجموعة" else "Create Group Campaign", fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -649,7 +826,7 @@ private fun CampaignsTab(
     confirmTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { confirmTarget = null },
-            title = { Text(if (isArabic) "تأكيد إرسال SMS" else "Confirm SMS Sending") },
+            title = { Text(if (isArabic) "تأكيد إرسال SMS" else "Confirm SMS Sending", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     if (isArabic)
@@ -675,29 +852,32 @@ private fun CampaignsTab(
     detailTarget?.let { camp ->
         AlertDialog(
             onDismissRequest = { detailTarget = null },
-            title = { Text(camp.name) },
+            title = { Text(camp.name, fontWeight = FontWeight.Bold) },
             text = {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(detailRecipients, key = { it.id }) { r ->
-                        Column {
-                            Text(
-                                "${r.name.ifBlank { r.normalizedPhone }} — ${r.status.name}",
-                                fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Text(
-                                "${r.normalizedPhone} (${r.partsSent}/${r.partCount} sent, ${r.partsDelivered}/${r.partCount} delivered)",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                            r.errorMessage?.let {
-                                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                        OutlinedCard(shape = RoundedCornerShape(10.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                                Text(
+                                    "${r.name.ifBlank { r.normalizedPhone }} — ${r.status.name}",
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Text(
+                                    "${r.normalizedPhone} (${r.partsSent}/${r.partCount} sent, ${r.partsDelivered}/${r.partCount} delivered)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                r.errorMessage?.let {
+                                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { onShareCsvReport(camp) }) {
+                Button(onClick = { onShareCsvReport(camp) }) {
                     Text(if (isArabic) "تصدير CSV" else "Export CSV")
                 }
             },
@@ -747,27 +927,31 @@ private fun RecipientsTab(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Button(
                 onClick = { editingRecipient = null; showAddEditDialog = true },
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f)
             ) { Text(if (isArabic) "+ إضافة مستلم" else "+ Add Recipient") }
-            OutlinedButton(onClick = { showGroupsDialog = true }) {
-                Icon(Icons.Default.GroupAdd, contentDescription = null)
-                Spacer(Modifier.padding(horizontal = 2.dp))
+            OutlinedButton(
+                onClick = { showGroupsDialog = true },
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Default.GroupAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(if (isArabic) "المجموعات" else "Groups")
             }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onPickContact, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = onPickContact, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
                 Text(if (isArabic) "جهات الاتصال ($activeGroup)" else "Contacts ($activeGroup)")
             }
-            OutlinedButton(onClick = onImportFile, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = onImportFile, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
                 Text(if (isArabic) "استيراد CSV / TXT" else "Import CSV / TXT")
             }
         }
@@ -775,7 +959,16 @@ private fun RecipientsTab(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            label = { Text(if (isArabic) "بحث بالاسم أو الرقم..." else "Search by name or phone...") },
+            placeholder = { Text(if (isArabic) "بحث بالاسم أو الرقم..." else "Search by name or phone...") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Default.Clear, contentDescription = "Clear")
+                    }
+                }
+            },
+            shape = RoundedCornerShape(24.dp),
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -800,7 +993,10 @@ private fun RecipientsTab(
         }
 
         if (selectedIds.isNotEmpty()) {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            ) {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -813,7 +1009,7 @@ private fun RecipientsTab(
                         fontWeight = FontWeight.Bold
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { showBulkAssignDialog = true }) {
+                        Button(onClick = { showBulkAssignDialog = true }, shape = RoundedCornerShape(10.dp)) {
                             Text(if (isArabic) "تعيين لمجموعة" else "Assign Group")
                         }
                         TextButton(onClick = { selectedIds = emptySet() }) {
@@ -824,46 +1020,93 @@ private fun RecipientsTab(
             }
         }
 
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(filteredRecipients, key = { it.id }) { r ->
-                val isSelected = r.id in selectedIds
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+        if (filteredRecipients.isEmpty()) {
+            OutlinedCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.Contacts, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
+                    Text(
+                        if (isArabic) "لا يوجد مستلمون مطابقون" else "No matching recipients",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(filteredRecipients, key = { it.id }) { r ->
+                    val isSelected = r.id in selectedIds
+                    val initial = (r.name.trim().firstOrNull() ?: r.normalizedPhone.lastOrNull() ?: '#').uppercase()
+                    OutlinedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
-                        Checkbox(
-                            checked = isSelected,
-                            onCheckedChange = { checked ->
-                                selectedIds = if (checked) selectedIds + r.id else selectedIds - r.id
-                            }
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(r.name.ifBlank { r.normalizedPhone }, fontWeight = FontWeight.Medium)
-                            Text(r.normalizedPhone.ifBlank { r.rawPhone }, style = MaterialTheme.typography.bodySmall)
-                            Text(
-                                r.effectiveGroups().joinToString(" • "),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = isSelected,
+                                onCheckedChange = { checked ->
+                                    selectedIds = if (checked) selectedIds + r.id else selectedIds - r.id
+                                }
                             )
-                            if (r.customFields.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Text(
-                                    r.customFields.entries.joinToString(" | ") { "${it.key}: ${it.value}" },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    initial,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
-                            if (!r.isValid) {
-                                Text(r.validationWarning ?: "Invalid", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(r.name.ifBlank { r.normalizedPhone }, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    r.normalizedPhone.ifBlank { r.rawPhone },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    r.effectiveGroups().joinToString(" • "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (r.customFields.isNotEmpty()) {
+                                    Text(
+                                        r.customFields.entries.joinToString(" | ") { "${it.key}: ${it.value}" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (!r.isValid) {
+                                    Text(r.validationWarning ?: "Invalid", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                                }
                             }
-                        }
-                        IconButton(onClick = { editingRecipient = r; showAddEditDialog = true }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit")
-                        }
-                        IconButton(onClick = { onDelete(r.id) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete")
+                            IconButton(onClick = { editingRecipient = r; showAddEditDialog = true }) {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit")
+                            }
+                            IconButton(onClick = { onDelete(r.id) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete")
+                            }
                         }
                     }
                 }
@@ -890,7 +1133,8 @@ private fun RecipientsTab(
             title = {
                 Text(
                     if (editing == null) (if (isArabic) "إضافة مستلم" else "Add Recipient")
-                    else (if (isArabic) "تعديل المستلم" else "Edit Recipient")
+                    else (if (isArabic) "تعديل المستلم" else "Edit Recipient"),
+                    fontWeight = FontWeight.Bold
                 )
             },
             text = {
@@ -1011,7 +1255,7 @@ private fun RecipientsTab(
         var newGrp by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showGroupsDialog = false },
-            title = { Text(if (isArabic) "إدارة المجموعات" else "Manage Groups") },
+            title = { Text(if (isArabic) "إدارة المجموعات" else "Manage Groups", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1061,13 +1305,11 @@ private fun RecipientsTab(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     groups.forEach { g ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            FilterChip(
-                                selected = targetGroup == g,
-                                onClick = { targetGroup = g },
-                                label = { Text(g) }
-                            )
-                        }
+                        FilterChip(
+                            selected = targetGroup == g,
+                            onClick = { targetGroup = g },
+                            label = { Text(g) }
+                        )
                     }
                 }
             },
@@ -1077,12 +1319,12 @@ private fun RecipientsTab(
                         onAssignToGroup(selectedIds, targetGroup, false)
                         selectedIds = emptySet()
                         showBulkAssignDialog = false
-                    }) { Text(if (isArabic) "إزالة من المجموعة" else "Remove") }
+                    }) { Text(if (isArabic) "إزالة" else "Remove") }
                     Button(onClick = {
                         onAssignToGroup(selectedIds, targetGroup, true)
                         selectedIds = emptySet()
                         showBulkAssignDialog = false
-                    }) { Text(if (isArabic) "إضافة للمجموعة" else "Add to Group") }
+                    }) { Text(if (isArabic) "إضافة" else "Add") }
                 }
             },
             dismissButton = {
@@ -1106,79 +1348,163 @@ private fun BridgeTab(
 ) {
     val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    if (isArabic) "حالة الجسر المحلي" else "Local Bridge Status",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                if (uiState.isRunning) {
-                    SelectionContainer {
-                        Text(
-                            if (isArabic) "نشط على: ${uiState.bridgeUrl}" else "Running at: ${uiState.bridgeUrl}",
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = {
-                            clipboard.setText(AnnotatedString(uiState.bridgeUrl))
-                            onNotify(if (isArabic) "تم نسخ الرابط" else "URL copied")
-                        }) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null)
-                            Spacer(Modifier.padding(horizontal = 3.dp))
-                            Text(if (isArabic) "نسخ الرابط" else "Copy URL")
+    Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        OutlinedCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (isArabic) "الجسر المحلي" else "Local Bridge",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = if (uiState.isRunning) Color(0xFFDCFCE7) else MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (uiState.isRunning) Color(0xFF16A34A) else Color(0xFF94A3B8))
+                            )
+                            Text(
+                                if (uiState.isRunning) (if (isArabic) "نشط" else "Active")
+                                else (if (isArabic) "متوقف" else "Stopped"),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (uiState.isRunning) Color(0xFF15803D) else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        OutlinedButton(onClick = {
-                            runCatching { uriHandler.openUri(uiState.bridgeUrl) }
-                        }) {
-                            Text(if (isArabic) "فتح في المتصفح" else "Open")
-                        }
                     }
-                } else {
-                    Text(if (isArabic) "متوقف" else "Stopped")
                 }
+
                 Text(
                     if (uiState.isWifiConnected)
-                        (if (isArabic) "شبكة Wi-Fi متصلة" else "Wi-Fi Connected")
+                        (if (isArabic) "شبكة Wi-Fi متصلة وجاهزة للربط المحلي" else "Wi-Fi connected and ready for local pairing")
                     else
-                        (if (isArabic) "غير متصل بـ Wi-Fi (متاح عبر USB ADB 127.0.0.1)" else "No Wi-Fi (USB ADB 127.0.0.1 mode)")
+                        (if (isArabic) "غير متصل بـ Wi-Fi (متاح عبر USB ADB 127.0.0.1)" else "No Wi-Fi (USB ADB 127.0.0.1 mode)"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!uiState.isRunning) {
-                        Button(onClick = onStart) { Text(if (isArabic) "تشغيل الجسر" else "Start Bridge") }
-                    } else {
-                        OutlinedButton(onClick = onStop) { Text(if (isArabic) "إيقاف الجسر" else "Stop Bridge") }
-                    }
-                    Button(onClick = onGeneratePin, enabled = uiState.isRunning) {
-                        Text(if (isArabic) "توليد رمز PIN" else "Generate PIN")
-                    }
-                }
-                uiState.pairingPin?.let { pin ->
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+
+                if (uiState.isRunning) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         SelectionContainer {
                             Text(
-                                if (isArabic) "رمز الاقتران: $pin" else "Pairing PIN: $pin",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
+                                uiState.bridgeUrl,
+                                modifier = Modifier.padding(12.dp),
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodyMedium
                             )
                         }
-                        OutlinedButton(onClick = {
-                            clipboard.setText(AnnotatedString(pin))
-                            onNotify(if (isArabic) "تم نسخ رمز PIN" else "PIN copied")
-                        }) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null)
-                            Spacer(Modifier.padding(horizontal = 2.dp))
-                            Text(if (isArabic) "نسخ PIN" else "Copy")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(uiState.bridgeUrl))
+                                onNotify(if (isArabic) "تم نسخ الرابط" else "URL copied")
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isArabic) "نسخ الرابط" else "Copy URL")
+                        }
+                        OutlinedButton(
+                            onClick = { runCatching { uriHandler.openUri(uiState.bridgeUrl) } },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (isArabic) "فتح في المتصفح" else "Open Browser")
                         }
                     }
                 }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!uiState.isRunning) {
+                        Button(onClick = onStart, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                            Text(if (isArabic) "تشغيل الجسر" else "Start Bridge")
+                        }
+                    } else {
+                        OutlinedButton(onClick = onStop, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                            Text(if (isArabic) "إيقاف الجسر" else "Stop Bridge")
+                        }
+                    }
+                    Button(
+                        onClick = onGeneratePin,
+                        enabled = uiState.isRunning,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(if (isArabic) "توليد رمز PIN" else "Generate PIN")
+                    }
+                }
+
+                uiState.pairingPin?.let { pin ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    if (isArabic) "رمز الاقتران (5 دقائق)" else "Pairing PIN (5 min)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                SelectionContainer {
+                                    Text(
+                                        pin.toCharArray().joinToString(" "),
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(pin))
+                                    onNotify(if (isArabic) "تم نسخ رمز PIN" else "PIN copied")
+                                },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (isArabic) "نسخ" else "Copy")
+                            }
+                        }
+                    }
+                }
+
                 if (uiState.isPaired) {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -1187,7 +1513,8 @@ private fun BridgeTab(
                     ) {
                         Text(
                             if (isArabic) "مقترن مع: ${uiState.pairedClientName}" else "Paired: ${uiState.pairedClientName}",
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium
                         )
                         TextButton(onClick = onRevoke) {
                             Text(if (isArabic) "إلغاء الاقتران" else "Revoke", color = MaterialTheme.colorScheme.error)
@@ -1197,22 +1524,29 @@ private fun BridgeTab(
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    if (isArabic) "تعليمات الاتصال الآمن" else "Secure Connection Guide",
-                    fontWeight = FontWeight.Bold
+                    if (isArabic) "طرق الاتصال الآمنة" else "Secure Connection Options",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall
                 )
                 Text(
                     if (isArabic)
-                        "1. على نفس شبكة Wi-Fi، افتح الرابط ${uiState.bridgeUrl} في متصفح الكمبيوتر لتشغيل لوحة التحكم مباشرة دون قيود Mixed Content.\n" +
-                            "2. أو عبر كابل USB مع GitHub Pages: نفّذ adb forward tcp:8765 tcp:8765 واتصل بـ http://127.0.0.1:8765.\n" +
-                            "3. أو صدّر ملف .paw.json من الويب واستورده هنا."
+                        "1. عبر Wi-Fi: افتح الرابط ${uiState.bridgeUrl} في متصفح الكمبيوتر أو الجوال.\n" +
+                            "2. عبر كابل USB: نفّذ adb forward tcp:8765 tcp:8765 واتصل بـ http://127.0.0.1:8765.\n" +
+                            "3. بدون شبكة: صدّر ملف .paw.json من الويب واستورده في تبويب الحملات."
                     else
-                        "1. On the same Wi-Fi, open ${uiState.bridgeUrl} in your browser for direct same-origin dashboard access.\n" +
-                            "2. Or via USB with GitHub Pages: run 'adb forward tcp:8765 tcp:8765' and connect to http://127.0.0.1:8765.\n" +
-                            "3. Or export a .paw.json bundle from the web dashboard and import it here.",
-                    style = MaterialTheme.typography.bodySmall
+                        "1. Wi-Fi: Open ${uiState.bridgeUrl} in your desktop or mobile browser.\n" +
+                            "2. USB ADB: Run 'adb forward tcp:8765 tcp:8765' and connect to http://127.0.0.1:8765.\n" +
+                            "3. Offline: Export .paw.json from web and import it in Campaigns.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -1232,31 +1566,55 @@ private fun SettingsTab(
 ) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Button(onClick = onRequestPermissions, modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = onRequestPermissions,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(if (isArabic) "طلب أذونات SMS و SIM وجهات الاتصال" else "Grant SMS, SIM & Contacts Permissions")
             }
         }
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (isArabic) "اختيار شريحة SIM" else "Select SIM Card", fontWeight = FontWeight.Bold)
+            OutlinedCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.SimCard, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(if (isArabic) "اختيار شريحة SIM" else "Select SIM Card", fontWeight = FontWeight.Bold)
+                    }
                     if (uiState.sims.isEmpty()) {
-                        Text(if (isArabic) "لم يتم العثور على شرائح نشطة أو الإذن مفقود" else "No active SIMs found or permission missing")
+                        Text(
+                            if (isArabic) "لم يتم العثور على شرائح نشطة أو الإذن مفقود" else "No active SIMs found or permission missing",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     } else {
                         uiState.sims.forEach { sim ->
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            val selected = uiState.selectedSimId == sim.subscriptionId
+                            Surface(
+                                onClick = { onSelectSim(sim.subscriptionId) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("${sim.displayName} (${sim.carrierName})")
-                                OutlinedButton(onClick = { onSelectSim(sim.subscriptionId) }) {
-                                    Text(
-                                        if (uiState.selectedSimId == sim.subscriptionId)
-                                            (if (isArabic) "محددة" else "Selected")
-                                        else
-                                            (if (isArabic) "اختيار" else "Select")
-                                    )
+                                Row(
+                                    Modifier.fillMaxWidth().padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(sim.displayName, fontWeight = FontWeight.SemiBold)
+                                        Text(sim.carrierName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (selected) {
+                                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    }
                                 }
                             }
                         }
@@ -1265,8 +1623,13 @@ private fun SettingsTab(
             }
         }
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1283,10 +1646,29 @@ private fun SettingsTab(
                         Text(if (isArabic) "الوضع الداكن" else "Dark Theme")
                         Switch(checked = darkTheme, onCheckedChange = { onToggleTheme() })
                     }
-                    OutlinedButton(onClick = onReplayOnboarding, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = onReplayOnboarding,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Text(if (isArabic) "عرض شاشات التعريف بالتطبيق" else "Show App Intro Tour")
                     }
                 }
+            }
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "PAW SMS v1.3.0 • Open Source & Local-First",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -1352,120 +1734,165 @@ private fun OnboardingScreen(
     val scope = rememberCoroutineScope()
 
     Scaffold { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(onClick = onFinish) {
-                    Text(
-                        if (isArabic) "تخطي" else "Skip",
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                TextButton(onClick = onToggleLanguage) {
-                    Text(if (isArabic) "EN" else "AR")
-                }
-            }
-
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            ) { pageIndex ->
-                val (icon, title, desc) = pages[pageIndex]
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(110.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(54.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                            MaterialTheme.colorScheme.background
                         )
-                    }
-                    Spacer(Modifier.height(28.dp))
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
                     )
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = desc,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-
+                )
+        ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    repeat(pages.size) { idx ->
-                        val active = pagerState.currentPage == idx
-                        Box(
-                            modifier = Modifier
-                                .height(8.dp)
-                                .width(if (active) 24.dp else 8.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (active) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceVariant
-                                )
+                    TextButton(onClick = onFinish) {
+                        Text(
+                            if (isArabic) "تخطي" else "Skip",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Surface(
+                        onClick = onToggleLanguage,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            if (isArabic) "EN" else "AR",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                 }
 
-                val isLast = pagerState.currentPage == pages.lastIndex
-                Button(
-                    onClick = {
-                        if (isLast) {
-                            onFinish()
-                        } else {
-                            scope.launch {
-                                pagerState.animateScrollToPage(pagerState.currentPage + 1)
-                            }
-                        }
-                    },
+                HorizontalPager(
+                    state = pagerState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .weight(1f)
+                ) { pageIndex ->
+                    val (icon, title, desc) = pages[pageIndex]
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(120.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(58.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(30.dp))
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = desc,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 24.sp
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    Text(
-                        text = if (isLast) (if (isArabic) "ابدأ الآن" else "Start Now")
-                        else (if (isArabic) "التالي" else "Next"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(pages.size) { idx ->
+                            val active = pagerState.currentPage == idx
+                            Box(
+                                modifier = Modifier
+                                    .height(8.dp)
+                                    .width(if (active) 28.dp else 8.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (active) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.outlineVariant
+                                    )
+                            )
+                        }
+                    }
+
+                    val isLast = pagerState.currentPage == pages.lastIndex
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (pagerState.currentPage > 0) {
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                                    }
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(52.dp)
+                            ) {
+                                Text(if (isArabic) "السابق" else "Back", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                if (isLast) {
+                                    onFinish()
+                                } else {
+                                    scope.launch {
+                                        pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .weight(2f)
+                                .height(52.dp)
+                        ) {
+                            Text(
+                                text = if (isLast) (if (isArabic) "ابدأ الآن" else "Start Now")
+                                else (if (isArabic) "التالي" else "Next"),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
             }
         }
