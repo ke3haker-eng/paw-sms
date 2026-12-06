@@ -77,7 +77,13 @@ jobs:
         run: gradle testDebugUnitTest
       - name: Build Debug APK
         run: gradle assembleDebug
+      - name: Read version and rename APK
+        id: ver
+        run: |
+          VERSION=$(grep 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/paw-v${VERSION}.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: paw-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: paw-apk-v${{ steps.ver.outputs.version }}
+          path: android/app/build/outputs/apk/debug/paw-v*.apk
