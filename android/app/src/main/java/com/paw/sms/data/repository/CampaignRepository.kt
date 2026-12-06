@@ -158,7 +158,7 @@ class CampaignRepository @Inject constructor(
             simSubscriptionId = simSubscriptionId,
             simDisplayName = simDisplayName,
             batchSize = batchSize.coerceIn(1, 50),
-            delayMs = delayMs.coerceIn(500L, 60_000L),
+            delayMs = delayMs.coerceIn(0L, 60_000L),
             totalRecipients = recipientEntities.size,
             sentCount = 0,
             deliveredCount = 0,

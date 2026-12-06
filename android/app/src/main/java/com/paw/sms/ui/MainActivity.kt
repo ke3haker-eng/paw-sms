@@ -5,7 +5,9 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import android.content.Intent
 import android.os.Build
+import android.net.Uri
 import android.os.Bundle
+import java.net.URLEncoder
 import android.provider.ContactsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -647,6 +649,7 @@ private fun CampaignsTab(
     onShareCsvReport: (Campaign) -> Unit
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showWhatsAppDialog by remember { mutableStateOf(false) }
     var confirmTarget by remember { mutableStateOf<Campaign?>(null) }
     var detailTarget by remember { mutableStateOf<Campaign?>(null) }
     var detailRecipients by remember { mutableStateOf<List<Recipient>>(emptyList()) }
@@ -679,15 +682,24 @@ private fun CampaignsTab(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.weight(1f)
         ) {
-            Text(if (isArabic) "+ حملة جديدة (${recipients.size})" else "+ New Campaign (${recipients.size})")
+            Text(if (isArabic) "+ حملة SMS (${recipients.size})" else "+ SMS (${recipients.size})")
         }
         OutlinedButton(
-            onClick = onImportBundle,
+            onClick = { showWhatsAppDialog = true },
+            enabled = recipients.isNotEmpty(),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.weight(1f)
         ) {
-            Text(if (isArabic) "استيراد .paw.json" else "Import .paw.json")
+            Text(if (isArabic) "واتساب (${recipients.size})" else "WhatsApp (${recipients.size})")
         }
+    }
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(
+        onClick = onImportBundle,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(if (isArabic) "استيراد ملف حملة (.paw.json)" else "Import Campaign Bundle (.paw.json)")
     }
     Spacer(Modifier.height(14.dp))
 
@@ -833,7 +845,8 @@ private fun CampaignsTab(
     if (showCreateDialog) {
         var name by remember { mutableStateOf("") }
         var body by remember { mutableStateOf("") }
-        var delaySec by remember { mutableStateOf("2") }
+        var batchSizeText by remember { mutableStateOf("5") }
+        var delayMsState by remember { mutableStateOf(500L) }
         val groupOptions = remember(groups) { listOf("ALL") + groups }
         var selectedGroup by remember { mutableStateOf("ALL") }
 
@@ -944,15 +957,38 @@ private fun CampaignsTab(
                         }
                     }
 
+                    Text(
+                        if (isArabic) "سرعة الإرسال (يرسل الدفعة مباشرة ثم ينتظر):"
+                        else "Send Speed (dispatches batch, then waits):",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val presets = listOf(
+                            0L to (if (isArabic) "فوري (0ms)" else "Instant (0ms)"),
+                            500L to (if (isArabic) "سريع (0.5ث)" else "Fast (0.5s)"),
+                            1500L to (if (isArabic) "متوازن (1.5ث)" else "Balanced (1.5s)"),
+                            3000L to (if (isArabic) "آمن (3ث)" else "Safe (3s)")
+                        )
+                        presets.forEach { (ms, label) ->
+                            FilterChip(
+                                selected = delayMsState == ms,
+                                onClick = { delayMsState = ms },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedTextField(
-                            value = delaySec,
-                            onValueChange = { delaySec = it.filter { ch -> ch.isDigit() } },
-                            label = { Text(if (isArabic) "التأخير (ثانية)" else "Delay (sec)") },
+                            value = batchSizeText,
+                            onValueChange = { batchSizeText = it.filter { ch -> ch.isDigit() } },
+                            label = { Text(if (isArabic) "حجم الدفعة" else "Batch Size") },
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(
@@ -971,8 +1007,8 @@ private fun CampaignsTab(
                 Button(
                     enabled = body.isNotBlank() && targetRecipients.isNotEmpty(),
                     onClick = {
-                        val delayMs = (delaySec.toLongOrNull() ?: 2L).coerceIn(1L, 60L) * 1000L
-                        onCreateQuick(name, body, targetRecipients, 10, delayMs)
+                        val batch = (batchSizeText.toIntOrNull() ?: 5).coerceIn(1, 50)
+                        onCreateQuick(name, body, targetRecipients, batch, delayMsState)
                         showCreateDialog = false
                     }
                 ) { Text(if (isArabic) "إنشاء (${targetRecipients.size})" else "Create (${targetRecipients.size})") }
@@ -1050,6 +1086,210 @@ private fun CampaignsTab(
             }
         )
     }
+
+    if (showWhatsAppDialog) {
+        WhatsAppGuidedDialog(
+            isArabic = isArabic,
+            recipients = recipients,
+            groups = groups,
+            templates = templates,
+            onDismiss = { showWhatsAppDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun WhatsAppGuidedDialog(
+    isArabic: Boolean,
+    recipients: List<Recipient>,
+    groups: List<String>,
+    templates: List<Template>,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val groupOptions = remember(groups) { listOf("ALL") + groups }
+    var selectedGroup by remember { mutableStateOf("ALL") }
+    var messageTemplate by remember { mutableStateOf("") }
+    var inQueueMode by remember { mutableStateOf(false) }
+    var currentIndex by remember { mutableIntStateOf(0) }
+
+    val targetRecipients = remember(recipients, selectedGroup) {
+        val list = if (selectedGroup == "ALL") recipients
+        else recipients.filter { selectedGroup in it.effectiveGroups() }
+        list.filter { (it.normalizedPhone.ifBlank { it.rawPhone }).isNotBlank() }
+    }
+    val customKeys = remember(targetRecipients) {
+        targetRecipients.flatMap { it.customFields.keys }.distinct().take(8)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (isArabic) "إرسال عبر واتساب للمجموعات" else "WhatsApp Group Sender",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            if (!inQueueMode) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        if (isArabic) "المجموعة المستهدفة (${targetRecipients.size}):"
+                        else "Target Group (${targetRecipients.size}):",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        groupOptions.forEach { g ->
+                            val count = if (g == "ALL") recipients.size
+                            else recipients.count { g in it.effectiveGroups() }
+                            val label = if (g == "ALL") (if (isArabic) "الكل ($count)" else "All ($count)") else "$g ($count)"
+                            FilterChip(
+                                selected = selectedGroup == g,
+                                onClick = { selectedGroup = g },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                    if (templates.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            templates.forEach { tpl ->
+                                SuggestionChip(
+                                    onClick = { messageTemplate = tpl.body },
+                                    label = { Text(tpl.name) }
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("name", "phone").plus(customKeys).forEach { key ->
+                            SuggestionChip(
+                                onClick = { messageTemplate = "$messageTemplate{$key}" },
+                                label = { Text("{$key}") }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = messageTemplate,
+                        onValueChange = { messageTemplate = it },
+                        label = { Text(if (isArabic) "رسالة واتساب المخصصة" else "WhatsApp Message") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        if (isArabic)
+                            "سيفتح التطبيق محادثة كل شخص بالترتيب مع تجهيز رسالته المخصصة؛ اضغط إرسال في واتساب ثم انتقل للتالي."
+                        else
+                            "Opens each chat sequentially with the personalized message ready; tap Send in WhatsApp then Next.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                val done = currentIndex >= targetRecipients.size
+                if (done) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
+                        Text(
+                            if (isArabic) "تمت معالجة جميع الأرقام (${targetRecipients.size})!"
+                            else "Finished all ${targetRecipients.size} contacts!",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else {
+                    val rec = targetRecipients[currentIndex]
+                    val rendered = MessagePersonalizer.personalize(
+                        messageTemplate,
+                        rec.name,
+                        rec.normalizedPhone.ifBlank { rec.rawPhone },
+                        rec.customFields
+                    )
+                    val progress = (currentIndex + 1).toFloat() / targetRecipients.size.coerceAtLeast(1)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape)
+                        )
+                        Text(
+                            "${currentIndex + 1} / ${targetRecipients.size}  •  ${rec.name.ifBlank { rec.normalizedPhone }}",
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            rec.normalizedPhone.ifBlank { rec.rawPhone },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                rendered,
+                                modifier = Modifier.padding(12.dp),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                val digits = (rec.normalizedPhone.ifBlank { rec.rawPhone }).filter { it.isDigit() }
+                                val encoded = URLEncoder.encode(rendered, "UTF-8")
+                                val uri = Uri.parse("https://wa.me/$digits?text=$encoded")
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (isArabic) "فتح في واتساب لإرسال الرسالة" else "Open in WhatsApp")
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (!inQueueMode) {
+                Button(
+                    enabled = messageTemplate.isNotBlank() && targetRecipients.isNotEmpty(),
+                    onClick = {
+                        currentIndex = 0
+                        inQueueMode = true
+                    }
+                ) {
+                    Text(if (isArabic) "بدء (${targetRecipients.size})" else "Start (${targetRecipients.size})")
+                }
+            } else if (currentIndex < targetRecipients.size) {
+                Button(onClick = { currentIndex++ }) {
+                    Text(if (isArabic) "التالي" else "Next")
+                }
+            } else {
+                Button(onClick = onDismiss) {
+                    Text(if (isArabic) "إنهاء" else "Done")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (isArabic) "إغلاق" else "Close")
+            }
+        }
+    )
 }
 
 @Composable
@@ -1827,7 +2067,7 @@ private fun SettingsTab(
                 Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "PAW SMS v1.3.1 • Open Source & Local-First",
+                    "PAW SMS v1.4.0 • Open Source & Local-First",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

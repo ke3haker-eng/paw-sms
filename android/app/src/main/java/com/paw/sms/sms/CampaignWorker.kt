@@ -137,8 +137,12 @@ class CampaignWorker @AssistedInject constructor(
                     trySetForeground(updated.name, processed, updated.totalRecipients)
                 }
                 bridgeEventBus.emitCampaignUpdate(campaignId, recipient.id)
+            }
 
-                delay(latest.delayMs)
+            // Wait once after each batch instead of after every single SMS
+            val afterBatch = campaignRepository.getCampaign(campaignId)
+            if (afterBatch != null && afterBatch.pendingCount > 0 && afterBatch.delayMs > 0L) {
+                delay(afterBatch.delayMs)
             }
         }
 
