@@ -104,8 +104,7 @@ class CampaignRepository @Inject constructor(
                     normalizedPhone = norm.normalized,
                     isValid = norm.isValid,
                     validationWarning = norm.warning,
-                    groupName = rawRec.groups.firstOrNull() ?: rawRec.group.ifBlank { "Default" },
-                    groups = rawRec.groups.ifEmpty { listOf(rawRec.group.ifBlank { "Default" }) },
+                    groupName = rawRec.group.ifBlank { "Default" },
                     customFields = rawRec.customFields,
                     status = if (norm.isValid) RecipientStatus.PENDING else RecipientStatus.FAILED,
                     renderedMessage = rendered,
@@ -459,7 +458,6 @@ class CampaignRepository @Inject constructor(
                     name = it.name,
                     phone = it.normalizedPhone.ifBlank { it.rawPhone },
                     group = it.groupName,
-                    groups = it.groups,
                     customFields = it.customFields
                 )
             }

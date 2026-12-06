@@ -128,13 +128,6 @@ class TokenStorage @Inject constructor(
         prefs.edit().putString(KEY_DEFAULT_REGION, region.uppercase().take(2)).apply()
     }
 
-    fun isOnboardingCompleted(): Boolean =
-        prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
-
-    fun setOnboardingCompleted(completed: Boolean) {
-        prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, completed).apply()
-    }
-
     companion object {
         private const val KEY_TOKEN_HASH = "pairing_token_sha256"
         private const val KEY_PAIRED_CLIENT = "paired_client_name"
@@ -142,7 +135,6 @@ class TokenStorage @Inject constructor(
         private const val KEY_REQUIRE_CONFIRMATION = "require_device_confirmation"
         private const val KEY_BRIDGE_PORT = "bridge_port"
         private const val KEY_DEFAULT_REGION = "default_region"
-        private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
 
         fun sha256Hex(input: String): String {
             val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))

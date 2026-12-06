@@ -39,12 +39,4 @@ class Converters {
     fun toStringMap(value: String): Map<String, String> =
         if (value.isBlank()) emptyMap()
         else runCatching { json.decodeFromString<Map<String, String>>(value) }.getOrDefault(emptyMap())
-
-    @TypeConverter
-    fun fromStringList(list: List<String>): String = json.encodeToString(list)
-
-    @TypeConverter
-    fun toStringList(value: String): List<String> =
-        if (value.isBlank()) emptyList()
-        else runCatching { json.decodeFromString<List<String>>(value) }.getOrDefault(emptyList())
 }
