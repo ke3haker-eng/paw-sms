@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.paw.sms.data.local.PawDatabase
 import com.paw.sms.data.local.dao.CampaignDao
 import com.paw.sms.data.local.dao.DeliveryLogDao
+import com.paw.sms.data.local.dao.GroupDao
 import com.paw.sms.data.local.dao.MessagePartDao
 import com.paw.sms.data.local.dao.RecipientDao
 import com.paw.sms.data.local.dao.TemplateDao
@@ -40,6 +41,9 @@ object AppModules {
 
     @Provides
     fun provideRecipientDao(db: PawDatabase): RecipientDao = db.recipientDao()
+
+    @Provides
+    fun provideGroupDao(db: PawDatabase): GroupDao = db.groupDao()
 
     @Provides
     fun provideMessagePartDao(db: PawDatabase): MessagePartDao = db.messagePartDao()

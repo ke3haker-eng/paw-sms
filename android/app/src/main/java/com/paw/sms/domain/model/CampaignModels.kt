@@ -79,6 +79,7 @@ data class Recipient(
     val isValid: Boolean = true,
     val validationWarning: String? = null,
     val groupName: String = "Default",
+    val groups: List<String> = emptyList(),
     val customFields: Map<String, String> = emptyMap(),
     val status: RecipientStatus = RecipientStatus.PENDING,
     val renderedMessage: String = "",
@@ -91,7 +92,10 @@ data class Recipient(
     val sentAt: Long? = null,
     val deliveredAt: Long? = null,
     val updatedAt: Long = System.currentTimeMillis()
-)
+) {
+    fun effectiveGroups(): List<String> =
+        if (groups.isNotEmpty()) groups else listOf(groupName.ifBlank { "Default" })
+}
 
 @Serializable
 data class MessagePart(
@@ -159,5 +163,6 @@ data class TransferRecipient(
     val name: String = "",
     val phone: String,
     val group: String = "Default",
+    val groups: List<String> = emptyList(),
     val customFields: Map<String, String> = emptyMap()
 )

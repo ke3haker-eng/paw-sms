@@ -89,3 +89,8 @@ export function deduplicateRecipients(list) {
   }
   return { unique, duplicates };
 }
+
+export function getRecipientGroups(r) {
+  if (Array.isArray(r?.groups) && r.groups.length > 0) return r.groups;
+  return [r?.groupName || 'Default'];
+}

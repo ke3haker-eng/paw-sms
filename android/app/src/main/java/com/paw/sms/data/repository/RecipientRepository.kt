@@ -1,7 +1,9 @@
 package com.paw.sms.data.repository
 
+import com.paw.sms.data.local.dao.GroupDao
 import com.paw.sms.data.local.dao.RecipientDao
 import com.paw.sms.data.local.dao.TemplateDao
+import com.paw.sms.data.local.entity.GroupEntity
 import com.paw.sms.data.local.entity.RecipientEntity
 import com.paw.sms.data.local.entity.TemplateEntity
 import com.paw.sms.domain.model.Recipient
@@ -17,19 +19,123 @@ import javax.inject.Singleton
 
 @Singleton
 class RecipientRepository @Inject constructor(
-    private val recipientDao: RecipientDao
+    private val recipientDao: RecipientDao,
+    private val groupDao: GroupDao
 ) {
     fun observeAddressBook(): Flow<List<Recipient>> =
         recipientDao.observeAddressBook().map { list -> list.map { it.toDomain() } }
 
+    fun observeGroups(): Flow<List<String>> =
+        groupDao.observeAll().map { list -> list.map { it.name } }
+
+    suspend fun createGroup(name: String) {
+        val clean = name.trim()
+        if (clean.isNotEmpty()) {
+            groupDao.insert(GroupEntity(clean))
+        }
+    }
+
+    suspend fun deleteGroup(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        groupDao.deleteByName(clean)
+        val all = recipientDao.getAllAddressBook()
+        val now = System.currentTimeMillis()
+        for (entity in all) {
+            val currentGroups = entity.toDomain().effectiveGroups()
+            if (clean in currentGroups) {
+                val updated = currentGroups.filter { it != clean }.ifEmpty { listOf("Default") }
+                recipientDao.update(
+                    entity.copy(
+                        groups = updated,
+                        groupName = updated.first(),
+                        updatedAt = now
+                    )
+                )
+            }
+        }
+    }
+
+    suspend fun renameGroup(oldName: String, newName: String) {
+        val oldClean = oldName.trim()
+        val newClean = newName.trim()
+        if (oldClean.isEmpty() || newClean.isEmpty() || oldClean == newClean) return
+        groupDao.deleteByName(oldClean)
+        groupDao.insert(GroupEntity(newClean))
+        val all = recipientDao.getAllAddressBook()
+        val now = System.currentTimeMillis()
+        for (entity in all) {
+            val currentGroups = entity.toDomain().effectiveGroups()
+            if (oldClean in currentGroups) {
+                val updated = currentGroups.map { if (it == oldClean) newClean else it }.distinct()
+                recipientDao.update(
+                    entity.copy(
+                        groups = updated,
+                        groupName = updated.first(),
+                        updatedAt = now
+                    )
+                )
+            }
+        }
+    }
+
+    suspend fun assignRecipientsToGroup(recipientIds: Set<String>, groupName: String, add: Boolean) {
+        val clean = groupName.trim()
+        if (clean.isEmpty() || recipientIds.isEmpty()) return
+        if (add) groupDao.insert(GroupEntity(clean))
+        val now = System.currentTimeMillis()
+        for (id in recipientIds) {
+            val entity = recipientDao.getById(id) ?: continue
+            val current = entity.toDomain().effectiveGroups()
+            val updated = if (add) {
+                (current + clean).distinct()
+            } else {
+                current.filter { it != clean }.ifEmpty { listOf("Default") }
+            }
+            recipientDao.update(
+                entity.copy(
+                    groups = updated,
+                    groupName = updated.first(),
+                    updatedAt = now
+                )
+            )
+        }
+    }
+
+    /**
+     * Adds a recipient or merges groups & custom fields if the normalized phone already exists
+     * in the address book, preventing duplicate phone records.
+     */
     suspend fun addRecipient(
         name: String,
         rawPhone: String,
-        group: String = "Default",
+        groups: List<String> = listOf("Default"),
         customFields: Map<String, String> = emptyMap(),
         defaultRegion: String = "PS"
-    ): Recipient {
+    ): Pair<Recipient, Boolean> {
         val norm = PhoneNormalizer.normalize(rawPhone, defaultRegion)
+        val cleanGroups = groups.map { it.trim() }.filter { it.isNotEmpty() }.distinct().ifEmpty { listOf("Default") }
+        cleanGroups.forEach { groupDao.insert(GroupEntity(it)) }
+
+        val existing = if (norm.normalized.isNotBlank()) {
+            recipientDao.getAddressBookByPhone(norm.normalized)
+        } else null
+
+        val now = System.currentTimeMillis()
+        if (existing != null) {
+            val mergedGroups = (existing.toDomain().effectiveGroups() + cleanGroups).distinct()
+            val mergedCustom = existing.customFields + customFields.filterValues { it.isNotBlank() }
+            val mergedEntity = existing.copy(
+                name = name.trim().ifBlank { existing.name },
+                groups = mergedGroups,
+                groupName = mergedGroups.first(),
+                customFields = mergedCustom,
+                updatedAt = now
+            )
+            recipientDao.update(mergedEntity)
+            return mergedEntity.toDomain() to false
+        }
+
         val entity = RecipientEntity(
             id = UUID.randomUUID().toString(),
             campaignId = null,
@@ -38,7 +144,8 @@ class RecipientRepository @Inject constructor(
             normalizedPhone = norm.normalized,
             isValid = norm.isValid,
             validationWarning = norm.warning,
-            groupName = group.ifBlank { "Default" },
+            groupName = cleanGroups.first(),
+            groups = cleanGroups,
             customFields = customFields,
             status = RecipientStatus.PENDING,
             renderedMessage = "",
@@ -50,46 +157,52 @@ class RecipientRepository @Inject constructor(
             retryCount = 0,
             sentAt = null,
             deliveredAt = null,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = now
         )
         recipientDao.insert(entity)
-        return entity.toDomain()
+        return entity.toDomain() to true
+    }
+
+    suspend fun updateRecipient(
+        id: String,
+        name: String,
+        groups: List<String>,
+        customFields: Map<String, String>
+    ) {
+        val existing = recipientDao.getById(id) ?: return
+        val cleanGroups = groups.map { it.trim() }.filter { it.isNotEmpty() }.distinct().ifEmpty { listOf("Default") }
+        cleanGroups.forEach { groupDao.insert(GroupEntity(it)) }
+        recipientDao.update(
+            existing.copy(
+                name = name.trim(),
+                groups = cleanGroups,
+                groupName = cleanGroups.first(),
+                customFields = customFields,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
     }
 
     suspend fun importParsedRows(
         rows: List<ParsedRecipientRow>,
         defaultRegion: String = "PS"
     ): Int {
-        val now = System.currentTimeMillis()
-        val entities = rows.map { row ->
-            val norm = PhoneNormalizer.normalize(row.phone, defaultRegion)
-            RecipientEntity(
-                id = UUID.randomUUID().toString(),
-                campaignId = null,
-                name = row.name.trim(),
-                rawPhone = row.phone.trim(),
-                normalizedPhone = norm.normalized,
-                isValid = norm.isValid,
-                validationWarning = norm.warning,
-                groupName = row.group.ifBlank { "Default" },
+        var addedOrMerged = 0
+        for (row in rows) {
+            val rowGroups = row.group.split(';', '|')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .ifEmpty { listOf("Default") }
+            addRecipient(
+                name = row.name,
+                rawPhone = row.phone,
+                groups = rowGroups,
                 customFields = row.customFields,
-                status = RecipientStatus.PENDING,
-                renderedMessage = "",
-                partCount = 1,
-                partsSent = 0,
-                partsDelivered = 0,
-                errorCode = null,
-                errorMessage = null,
-                retryCount = 0,
-                sentAt = null,
-                deliveredAt = null,
-                updatedAt = now
+                defaultRegion = defaultRegion
             )
+            addedOrMerged++
         }
-        if (entities.isNotEmpty()) {
-            recipientDao.insertAll(entities)
-        }
-        return entities.size
+        return addedOrMerged
     }
 
     suspend fun deleteRecipient(id: String) {
