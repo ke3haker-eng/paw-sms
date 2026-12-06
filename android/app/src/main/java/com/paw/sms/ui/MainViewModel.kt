@@ -44,6 +44,7 @@ data class BridgeUiState(
     val selectedSimId: Int = -1,
     val requireConfirmation: Boolean = true,
     val defaultRegion: String = "PS",
+    val showOnboarding: Boolean = false,
     val statusMessage: String? = null
 )
 
@@ -100,7 +101,8 @@ class MainViewModel @Inject constructor(
                 sims = sims,
                 selectedSimId = if (state.selectedSimId != -1) state.selectedSimId else (sims.firstOrNull()?.subscriptionId ?: -1),
                 requireConfirmation = tokenStorage.isDeviceConfirmationRequired(),
-                defaultRegion = tokenStorage.getDefaultRegion()
+                defaultRegion = tokenStorage.getDefaultRegion(),
+                showOnboarding = !tokenStorage.isOnboardingCompleted()
             )
         }
     }
@@ -154,7 +156,8 @@ class MainViewModel @Inject constructor(
                 rawPhone = phone,
                 groups = groups,
                 customFields = customFields,
-                defaultRegion = tokenStorage.getDefaultRegion()
+                defaultRegion = tokenStorage.getDefaultRegion(),
+                showOnboarding = !tokenStorage.isOnboardingCompleted()
             )
             _uiState.update {
                 it.copy(statusMessage = if (isNew) "Recipient saved" else "Updated existing number & merged groups")
@@ -243,6 +246,7 @@ class MainViewModel @Inject constructor(
                 batchSize = bundle.batchSize,
                 delayMs = bundle.delayMs,
                 defaultRegion = tokenStorage.getDefaultRegion(),
+                showOnboarding = !tokenStorage.isOnboardingCompleted(),
                 sourceOrigin = "file-import",
                 confirmedByUser = false
             )
@@ -283,6 +287,7 @@ class MainViewModel @Inject constructor(
                 batchSize = batchSize,
                 delayMs = delayMs,
                 defaultRegion = tokenStorage.getDefaultRegion(),
+                showOnboarding = !tokenStorage.isOnboardingCompleted(),
                 sourceOrigin = "android",
                 confirmedByUser = false
             )
@@ -325,6 +330,15 @@ class MainViewModel @Inject constructor(
             val retried = campaignController.retryFailed(campaignId)
             _uiState.update { it.copy(statusMessage = "Retrying $retried failed recipients") }
         }
+    }
+
+    fun completeOnboarding() {
+        tokenStorage.setOnboardingCompleted(true)
+        _uiState.update { it.copy(showOnboarding = false) }
+    }
+
+    fun replayOnboarding() {
+        _uiState.update { it.copy(showOnboarding = true) }
     }
 
     fun clearStatusMessage() {

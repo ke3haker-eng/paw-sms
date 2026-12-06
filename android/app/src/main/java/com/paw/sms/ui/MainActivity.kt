@@ -9,7 +9,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,11 +32,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -65,10 +74,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -189,10 +204,34 @@ fun PawMainScreen(
         }
     }
 
+    val requestAllPermissions: () -> Unit = {
+        val perms = mutableListOf(
+            Manifest.permission.SEND_SMS,
+            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.READ_CONTACTS
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        permissionLauncher.launch(perms.toTypedArray())
+    }
+
     LaunchedEffect(uiState.statusMessage) {
         val msg = uiState.statusMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
         viewModel.clearStatusMessage()
+    }
+
+    if (uiState.showOnboarding) {
+        OnboardingScreen(
+            isArabic = isArabic,
+            onToggleLanguage = onToggleLanguage,
+            onFinish = {
+                viewModel.completeOnboarding()
+                requestAllPermissions()
+            }
+        )
+        return
     }
 
     Scaffold(
@@ -298,7 +337,8 @@ fun PawMainScreen(
                     onStart = { viewModel.startBridge() },
                     onStop = { viewModel.stopBridge() },
                     onGeneratePin = { viewModel.generatePin() },
-                    onRevoke = { viewModel.revokePairing() }
+                    onRevoke = { viewModel.revokePairing() },
+                    onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                 )
                 3 -> SettingsTab(
                     isArabic = isArabic,
@@ -307,6 +347,7 @@ fun PawMainScreen(
                     onToggleTheme = onToggleTheme,
                     onSelectSim = { viewModel.selectSim(it) },
                     onToggleConfirm = { viewModel.setRequireConfirmation(it) },
+                    onReplayOnboarding = { viewModel.replayOnboarding() },
                     onRequestPermissions = {
                         val perms = mutableListOf(
                             Manifest.permission.SEND_SMS,
@@ -1060,8 +1101,11 @@ private fun BridgeTab(
     onStart: () -> Unit,
     onStop: () -> Unit,
     onGeneratePin: () -> Unit,
-    onRevoke: () -> Unit
+    onRevoke: () -> Unit,
+    onNotify: (String) -> Unit
 ) {
+    val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1070,12 +1114,31 @@ private fun BridgeTab(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                Text(
-                    if (uiState.isRunning)
-                        (if (isArabic) "نشط على: ${uiState.bridgeUrl}" else "Running at: ${uiState.bridgeUrl}")
-                    else
-                        (if (isArabic) "متوقف" else "Stopped")
-                )
+                if (uiState.isRunning) {
+                    SelectionContainer {
+                        Text(
+                            if (isArabic) "نشط على: ${uiState.bridgeUrl}" else "Running at: ${uiState.bridgeUrl}",
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            clipboard.setText(AnnotatedString(uiState.bridgeUrl))
+                            onNotify(if (isArabic) "تم نسخ الرابط" else "URL copied")
+                        }) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null)
+                            Spacer(Modifier.padding(horizontal = 3.dp))
+                            Text(if (isArabic) "نسخ الرابط" else "Copy URL")
+                        }
+                        OutlinedButton(onClick = {
+                            runCatching { uriHandler.openUri(uiState.bridgeUrl) }
+                        }) {
+                            Text(if (isArabic) "فتح في المتصفح" else "Open")
+                        }
+                    }
+                } else {
+                    Text(if (isArabic) "متوقف" else "Stopped")
+                }
                 Text(
                     if (uiState.isWifiConnected)
                         (if (isArabic) "شبكة Wi-Fi متصلة" else "Wi-Fi Connected")
@@ -1093,12 +1156,28 @@ private fun BridgeTab(
                     }
                 }
                 uiState.pairingPin?.let { pin ->
-                    Text(
-                        if (isArabic) "رمز الاقتران (صالح لـ 5 دقائق): $pin" else "Pairing PIN (valid 5 min): $pin",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SelectionContainer {
+                            Text(
+                                if (isArabic) "رمز الاقتران: $pin" else "Pairing PIN: $pin",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        OutlinedButton(onClick = {
+                            clipboard.setText(AnnotatedString(pin))
+                            onNotify(if (isArabic) "تم نسخ رمز PIN" else "PIN copied")
+                        }) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null)
+                            Spacer(Modifier.padding(horizontal = 2.dp))
+                            Text(if (isArabic) "نسخ PIN" else "Copy")
+                        }
+                    }
                 }
                 if (uiState.isPaired) {
                     Row(
@@ -1148,6 +1227,7 @@ private fun SettingsTab(
     onToggleTheme: () -> Unit,
     onSelectSim: (Int) -> Unit,
     onToggleConfirm: (Boolean) -> Unit,
+    onReplayOnboarding: () -> Unit,
     onRequestPermissions: () -> Unit
 ) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1203,6 +1283,189 @@ private fun SettingsTab(
                         Text(if (isArabic) "الوضع الداكن" else "Dark Theme")
                         Switch(checked = darkTheme, onCheckedChange = { onToggleTheme() })
                     }
+                    OutlinedButton(onClick = onReplayOnboarding, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (isArabic) "عرض شاشات التعريف بالتطبيق" else "Show App Intro Tour")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingScreen(
+    isArabic: Boolean,
+    onToggleLanguage: () -> Unit,
+    onFinish: () -> Unit
+) {
+    val pages = remember(isArabic) {
+        if (isArabic) {
+            listOf(
+                Triple(
+                    Icons.Default.Campaign,
+                    "مرحباً بك في PAW",
+                    "منصتك الشخصية لإدارة وإرسال حملات SMS الحقيقية مباشرة من شريحة هاتفك، بخصوصية كاملة ودون أي اشتراكات أو خوادم خارجية."
+                ),
+                Triple(
+                    Icons.Default.GroupAdd,
+                    "مجموعات متعددة وتخصيص احترافي",
+                    "أضف كل رقم إلى أكثر من مجموعة دون تكرار، استورد ملفات CSV وTXT، وأرسل رسائل مخصصة بالاسم والحقول الإضافية مثل الفواتير."
+                ),
+                Triple(
+                    Icons.Default.Wifi,
+                    "لوحة تحكم ويب متصلة محلياً",
+                    "تحكم بحملاتك من الكمبيوتر أو الجوال عبر شبكة Wi-Fi أو USB مع حماية برمز PIN، ونسخ سريع للرابط والرمز بضغطة واحدة."
+                ),
+                Triple(
+                    Icons.Default.VerifiedUser,
+                    "أمان وتأكيد قبل كل إرسال",
+                    "لا تُرسل أي حملة دون موافقتك، مع دعم الشريحتين (Dual SIM) وتقارير التسليم الفورية. ابدأ الآن بتفعيل الأذونات المطلوبة."
+                )
+            )
+        } else {
+            listOf(
+                Triple(
+                    Icons.Default.Campaign,
+                    "Welcome to PAW",
+                    "Your personal SMS campaign system sending real messages through your device SIM with complete local privacy and zero subscriptions."
+                ),
+                Triple(
+                    Icons.Default.GroupAdd,
+                    "Multi-Groups & Personalization",
+                    "Assign any number to multiple groups without duplication, import CSV/TXT files, and personalize messages with {name} and custom fields."
+                ),
+                Triple(
+                    Icons.Default.Wifi,
+                    "Connected Local Web Dashboard",
+                    "Manage campaigns from desktop or mobile over trusted Wi-Fi or USB with PIN pairing and instant one-tap copy controls."
+                ),
+                Triple(
+                    Icons.Default.VerifiedUser,
+                    "Safe & Transparent Delivery",
+                    "Every campaign requires explicit confirmation before sending, with Dual-SIM support and live delivery tracking. Tap Start Now to grant permissions."
+                )
+            )
+        }
+    }
+
+    val pagerState = rememberPagerState(pageCount = { pages.size })
+    val scope = rememberCoroutineScope()
+
+    Scaffold { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onFinish) {
+                    Text(
+                        if (isArabic) "تخطي" else "Skip",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                TextButton(onClick = onToggleLanguage) {
+                    Text(if (isArabic) "EN" else "AR")
+                }
+            }
+
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) { pageIndex ->
+                val (icon, title, desc) = pages[pageIndex]
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(110.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(54.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(28.dp))
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = desc,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(pages.size) { idx ->
+                        val active = pagerState.currentPage == idx
+                        Box(
+                            modifier = Modifier
+                                .height(8.dp)
+                                .width(if (active) 24.dp else 8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceVariant
+                                )
+                        )
+                    }
+                }
+
+                val isLast = pagerState.currentPage == pages.lastIndex
+                Button(
+                    onClick = {
+                        if (isLast) {
+                            onFinish()
+                        } else {
+                            scope.launch {
+                                pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                ) {
+                    Text(
+                        text = if (isLast) (if (isArabic) "ابدأ الآن" else "Start Now")
+                        else (if (isArabic) "التالي" else "Next"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
