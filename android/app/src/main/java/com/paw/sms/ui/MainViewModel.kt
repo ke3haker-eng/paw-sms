@@ -175,7 +175,7 @@ class MainViewModel @Inject constructor(
                 val name = if (nameIdx >= 0) c.getString(nameIdx).orEmpty().trim() else ""
                 val raw = if (numIdx >= 0) c.getString(numIdx).orEmpty().trim() else ""
                 if (raw.isNotBlank()) {
-                    val key = raw.replace(Regex("[\s\-()]"), "")
+                    val key = raw.replace(Regex("""[\s\-()]"""), "")
                     if (!result.containsKey(key)) {
                         result[key] = DeviceContact(name = name, phone = raw)
                     }
