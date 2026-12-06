@@ -156,8 +156,7 @@ class MainViewModel @Inject constructor(
                 rawPhone = phone,
                 groups = groups,
                 customFields = customFields,
-                defaultRegion = tokenStorage.getDefaultRegion(),
-                showOnboarding = !tokenStorage.isOnboardingCompleted()
+                defaultRegion = tokenStorage.getDefaultRegion()
             )
             _uiState.update {
                 it.copy(statusMessage = if (isNew) "Recipient saved" else "Updated existing number & merged groups")
@@ -246,7 +245,6 @@ class MainViewModel @Inject constructor(
                 batchSize = bundle.batchSize,
                 delayMs = bundle.delayMs,
                 defaultRegion = tokenStorage.getDefaultRegion(),
-                showOnboarding = !tokenStorage.isOnboardingCompleted(),
                 sourceOrigin = "file-import",
                 confirmedByUser = false
             )
@@ -287,7 +285,6 @@ class MainViewModel @Inject constructor(
                 batchSize = batchSize,
                 delayMs = delayMs,
                 defaultRegion = tokenStorage.getDefaultRegion(),
-                showOnboarding = !tokenStorage.isOnboardingCompleted(),
                 sourceOrigin = "android",
                 confirmedByUser = false
             )
