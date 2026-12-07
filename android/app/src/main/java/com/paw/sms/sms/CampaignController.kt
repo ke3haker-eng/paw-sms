@@ -30,6 +30,7 @@ class CampaignController @Inject constructor(
 
     suspend fun pause(campaignId: String) {
         campaignRepository.updateCampaignStatus(campaignId, CampaignStatus.PAUSED)
+        workManager.cancelUniqueWork(workName(campaignId))
         bridgeEventBus.emitCampaignUpdate(campaignId, null)
     }
 
@@ -43,13 +44,8 @@ class CampaignController @Inject constructor(
     }
 
     suspend fun cancel(campaignId: String) {
-        val campaign = campaignRepository.getCampaign(campaignId) ?: return
-        if (campaign.status == CampaignStatus.RUNNING) {
-            campaignRepository.updateCampaignStatus(campaignId, CampaignStatus.CANCELLING)
-        } else {
-            campaignRepository.cancelCampaign(campaignId)
-            workManager.cancelUniqueWork(workName(campaignId))
-        }
+        campaignRepository.cancelCampaign(campaignId)
+        workManager.cancelUniqueWork(workName(campaignId))
         bridgeEventBus.emitCampaignUpdate(campaignId, null)
     }
 

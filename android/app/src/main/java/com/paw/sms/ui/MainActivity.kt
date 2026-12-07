@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import java.net.URLEncoder
 import android.provider.ContactsContract
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -374,6 +375,7 @@ fun PawMainScreen(
                     onCancel = { viewModel.cancelCampaign(it) },
                     onRetry = { viewModel.retryFailed(it) },
                     onLoadCampaignRecipients = { id -> viewModel.getCampaignRecipients(id) },
+                    onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
                     onShareCsvReport = { campaign ->
                         scope.launch {
                             val csv = viewModel.buildCampaignCsvReport(campaign.id)
@@ -646,10 +648,15 @@ private fun CampaignsTab(
     onCancel: (String) -> Unit,
     onRetry: (String) -> Unit,
     onLoadCampaignRecipients: suspend (String) -> List<Recipient>,
+    onNotify: (String) -> Unit,
     onShareCsvReport: (Campaign) -> Unit
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
+    var overrideRecipients by remember { mutableStateOf<List<Recipient>?>(null) }
+    var overrideTitle by remember { mutableStateOf("") }
     var showWhatsAppDialog by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+    val campScope = rememberCoroutineScope()
     var confirmTarget by remember { mutableStateOf<Campaign?>(null) }
     var detailTarget by remember { mutableStateOf<Campaign?>(null) }
     var detailRecipients by remember { mutableStateOf<List<Recipient>>(emptyList()) }
@@ -677,7 +684,7 @@ private fun CampaignsTab(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Button(
-            onClick = { showCreateDialog = true },
+            onClick = { overrideRecipients = null; overrideTitle = ""; showCreateDialog = true },
             enabled = recipients.isNotEmpty(),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.weight(1f)
@@ -787,6 +794,32 @@ private fun CampaignsTab(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SelectionContainer(Modifier.weight(1f)) {
+                                    Text(
+                                        c.messageTemplate,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 3
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    clipboard.setText(AnnotatedString(c.messageTemplate))
+                                    onNotify(if (isArabic) "تم نسخ نص الرسالة" else "Message copied")
+                                }) {
+                                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy message", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
                         if (c.unknownCount > 0) {
                             Text(
                                 if (isArabic) "غير مؤكد: ${c.unknownCount}" else "Unknown: ${c.unknownCount}",
@@ -832,6 +865,19 @@ private fun CampaignsTab(
                             OutlinedButton(onClick = { detailTarget = c }, shape = RoundedCornerShape(10.dp)) {
                                 Text(if (isArabic) "التفاصيل" else "Details")
                             }
+                            OutlinedButton(
+                                onClick = {
+                                    campScope.launch {
+                                        val recs = onLoadCampaignRecipients(c.id)
+                                        overrideRecipients = recs
+                                        overrideTitle = c.name
+                                        showCreateDialog = true
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(if (isArabic) "رسالة جديدة لنفس الحملة" else "New Msg")
+                            }
                             IconButton(onClick = { onShareCsvReport(c) }) {
                                 Icon(Icons.Default.Share, contentDescription = "Share CSV")
                             }
@@ -843,16 +889,19 @@ private fun CampaignsTab(
     }
 
     if (showCreateDialog) {
-        var name by remember { mutableStateOf("") }
+        val baseRecipients = overrideRecipients ?: recipients
+        var name by remember(overrideTitle) { mutableStateOf(overrideTitle) }
         var body by remember { mutableStateOf("") }
         var batchSizeText by remember { mutableStateOf("5") }
         var delayMsState by remember { mutableStateOf(500L) }
-        val groupOptions = remember(groups) { listOf("ALL") + groups }
+        val groupOptions = remember(groups, overrideRecipients) {
+            if (overrideRecipients != null) listOf("ALL") else listOf("ALL") + groups
+        }
         var selectedGroup by remember { mutableStateOf("ALL") }
 
-        val targetRecipients = remember(recipients, selectedGroup) {
-            if (selectedGroup == "ALL") recipients
-            else recipients.filter { selectedGroup in it.effectiveGroups() }
+        val targetRecipients = remember(baseRecipients, selectedGroup, overrideRecipients) {
+            if (overrideRecipients != null || selectedGroup == "ALL") baseRecipients
+            else baseRecipients.filter { selectedGroup in it.effectiveGroups() }
         }
         val customKeys = remember(targetRecipients) {
             targetRecipients.flatMap { it.customFields.keys }.distinct().take(8)
@@ -1749,6 +1798,7 @@ private fun BridgeTab(
     onNotify: (String) -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
+    val campScope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1968,14 +2018,60 @@ private fun SettingsTab(
 ) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Button(
-                onClick = onRequestPermissions,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-            ) {
-                Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (isArabic) "طلب أذونات SMS و SIM وجهات الاتصال" else "Grant SMS, SIM & Contacts Permissions")
+            val ctx = LocalContext.current
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onRequestPermissions,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (isArabic) "طلب أذونات SMS و SIM وجهات الاتصال" else "Grant SMS, SIM & Contacts Permissions")
+                }
+                OutlinedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            if (isArabic) "تفعيل الإرسال الكثيف دون إشعار متكرر"
+                            else "Allow Bulk SMS Without Repeated Prompts",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            if (isArabic)
+                                "إذا ظهر إشعار (Sending a large number of SMS)، افتح إعدادات التطبيق واختر: الأذونات / الوصول الخاص ← خدمات SMS المميزة ← السماح دائماً."
+                            else
+                                "If Android prompts about sending many SMS, open App Settings → Special access / Permissions → Premium SMS → Always allow.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val opened = runCatching {
+                                    ctx.startActivity(Intent("android.settings.PREMIUM_SMS_ACCESS"))
+                                }.isSuccess
+                                if (!opened) {
+                                    runCatching {
+                                        val appIntent = Intent(
+                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.fromParts("package", ctx.packageName, null)
+                                        )
+                                        ctx.startActivity(appIntent)
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (isArabic) "فتح إعدادات صلاحيات SMS الآن" else "Open SMS App Settings Now")
+                        }
+                    }
+                }
             }
         }
         item {
@@ -2067,7 +2163,7 @@ private fun SettingsTab(
                 Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "PAW SMS v1.4.0 • Open Source & Local-First",
+                    "PAW SMS v1.4.2 • Open Source & Local-First",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
